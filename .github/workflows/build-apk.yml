@@ -65,7 +65,7 @@ jobs:
               r"(?:'[^']*'|\"(?:[^\"\\]|\\.)*\")"
           )
           updated, count = pattern.subn(
-              lambda match: match.group(1) + json.dumps(host),
+              lambda match: match.group(1) + "'" + json.dumps(host) + "'",
               text,
               count=1,
           )
