@@ -92,10 +92,18 @@ header { position: sticky; top: 0; z-index: 20; height: var(--header-h); display
 .player-back:active { transform: translateY(-50%) scale(.97); }
 .player-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 .player-frame > #player, .player-frame > #player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.player-control-bar { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: #000; }
+.player-timeline-row { display: grid; grid-template-columns: 42px 1fr 42px; align-items: center; gap: 8px;
+  padding: 6px 12px; background: #000; color: #fff; font-size: 11px; }
+.player-timeline { width: 100%; accent-color: var(--accent-2); cursor: pointer; }
+.player-control-bar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); z-index: 12;
+  display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: #000; }
 .player-control { min-width: 96px; background: var(--surface-2); color: var(--text); border: 0;
   border-radius: var(--radius-pill); padding: 8px 18px; font-size: 13px; font-weight: 600; }
 .player-control:hover { background: var(--surface-3); }
+#player-shell:fullscreen { background: #000; display: flex; flex-direction: column; justify-content: center; }
+#player-shell:fullscreen .player-frame { width: 100vw; height: calc(100vh - 126px); aspect-ratio: auto; }
+#player-shell:fullscreen .player-control-bar { position: absolute; left: 0; right: 0; bottom: 0; }
+#player-shell:fullscreen .player-timeline-row { position: absolute; left: 0; right: 0; bottom: 55px; }
 .tap-zone { position: absolute; top: 0; bottom: 0; width: 14%; z-index: 2; background: transparent; }
 .tap-zone.left { left: 0; }
 .tap-zone.right { right: 0; }
@@ -245,15 +253,25 @@ nav.bottom button:hover { color: var(--text); }
       <div class="player-head" id="player-head" aria-label="Swipe up for full screen, down to exit">
         <button class="player-back" id="player-back" type="button" aria-label="Back to lessons">‹</button>
       </div>
-      <div class="player-frame">
-        <div id="player"></div>
-        <div class="tap-zone left" id="zone-left" aria-hidden="true"></div>
-        <div class="tap-zone right" id="zone-right" aria-hidden="true"></div>
-      </div>
-      <div class="player-control-bar">
-        <button class="player-control" id="player-pause" type="button" aria-label="Pause video">Pause</button>
-        <button class="player-control" id="player-next" type="button" aria-label="Play next approved video">Next Video</button>
-        <button class="player-control" id="player-subtitles" type="button" aria-label="Turn subtitles off">Subtitle Off</button>
+      <div id="player-shell">
+        <div class="player-frame">
+          <div id="player"></div>
+          <div class="tap-zone left" id="zone-left" aria-hidden="true"></div>
+          <div class="tap-zone right" id="zone-right" aria-hidden="true"></div>
+        </div>
+        <div class="player-timeline-row">
+          <span id="player-time-current">0:00</span>
+          <input class="player-timeline" id="player-timeline" type="range" min="0" max="100" value="0" step="0.1" aria-label="Video timeline">
+          <span id="player-time-total">0:00</span>
+        </div>
+        <div class="player-control-bar">
+          <button class="player-control" id="player-backward" type="button" aria-label="Back 10 seconds">-10s</button>
+          <button class="player-control" id="player-pause" type="button" aria-label="Pause video">Pause</button>
+          <button class="player-control" id="player-forward" type="button" aria-label="Forward 10 seconds">+10s</button>
+          <button class="player-control" id="player-next" type="button" aria-label="Play next approved video">Next Video</button>
+          <button class="player-control" id="player-subtitles" type="button" aria-label="Turn subtitles off">Subtitle Off</button>
+          <button class="player-control" id="player-fullscreen" type="button" aria-label="Enter fullscreen">Fullscreen</button>
+        </div>
       </div>
       <div id="now-title"></div>
       <div id="translated-caption" aria-live="polite"></div>
@@ -464,6 +482,7 @@ nav.bottom button:hover { color: var(--text); }
     pendingLoad: null,
     ytReady: false,
     pendingPlay: null,
+    timelineDragging: false,
     subtitleEnabled: localStorage.getItem("growplay-subtitles") !== "false",
     cues: [],
     lastCaption: "",
@@ -500,6 +519,7 @@ nav.bottom button:hover { color: var(--text); }
           setPauseButton(false);
           setSubtitleButton();
           setHighestQuality();
+          updateTimeline();
           if (state.pendingLoad) {
             const p = state.pendingLoad;
             state.pendingLoad = null;
@@ -519,6 +539,7 @@ nav.bottom button:hover { color: var(--text); }
     state.advanceTriggered = false;
     setPauseButton(false);
     setSubtitleButton();
+    updateTimeline();
     refreshUpNext();
     const resume = Number(known.resume_position_sec) || 0;
     const duration = Number(known.duration_sec) || 0;
@@ -583,6 +604,7 @@ nav.bottom button:hover { color: var(--text); }
     if (event.data === S.PLAYING) {
       setPauseButton(false);
       setHighestQuality();
+      updateTimeline();
       acquireWake();
       countShort();
     } else if (event.data === S.PAUSED) {
@@ -610,6 +632,32 @@ nav.bottom button:hover { color: var(--text); }
     const paused = $("#player-pause").dataset.paused !== "false";
     if (paused) state.player.playVideo();
     else state.player.pauseVideo();
+  }
+
+  function formatTime(seconds) {
+    const value = Math.max(0, Math.floor(Number(seconds) || 0));
+    const hours = Math.floor(value / 3600);
+    const minutes = Math.floor((value % 3600) / 60);
+    const secs = value % 60;
+    return hours
+      ? `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+      : `${minutes}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateTimeline() {
+    if (!state.playerReady || !state.player || !state.player.getDuration) return;
+    const duration = state.player.getDuration() || 0;
+    const current = state.player.getCurrentTime ? state.player.getCurrentTime() : 0;
+    const timeline = $("#player-timeline");
+    if (!state.timelineDragging) timeline.value = duration ? Math.min(duration, current) : 0;
+    timeline.max = duration || 100;
+    $("#player-time-current").textContent = formatTime(current);
+    $("#player-time-total").textContent = formatTime(duration);
+  }
+
+  function seekTimeline() {
+    if (!state.playerReady || !state.player || !state.player.seekTo) return;
+    state.player.seekTo(Number($("#player-timeline").value) || 0, true);
   }
 
   function setSubtitleButton() {
@@ -703,6 +751,7 @@ nav.bottom button:hover { color: var(--text); }
     const t = state.player.getCurrentTime ? state.player.getCurrentTime() : 0;
     const duration = state.player.getDuration ? state.player.getDuration() : 0;
     const remaining = duration - t;
+    updateTimeline();
     if (state.autoAdvance && !state.advanceTriggered && duration > 0 && remaining > 0 && remaining <= 1.5) {
       state.advanceTriggered = true;
       playNext();
@@ -1209,8 +1258,19 @@ nav.bottom button:hover { color: var(--text); }
     $("#cast-btn").addEventListener("click", castCurrent);
     $("#player-back").addEventListener("click", closePlayer);
     $("#player-pause").addEventListener("click", togglePause);
+    $("#player-backward").addEventListener("click", () => seekBy(-10));
+    $("#player-forward").addEventListener("click", () => seekBy(10));
     $("#player-next").addEventListener("click", () => playNext(true));
     $("#player-subtitles").addEventListener("click", toggleSubtitles);
+    $("#player-fullscreen").addEventListener("click", enterFullScreen);
+    $("#player-timeline").addEventListener("input", () => {
+      state.timelineDragging = true;
+      $("#player-time-current").textContent = formatTime($("#player-timeline").value);
+    });
+    $("#player-timeline").addEventListener("change", () => {
+      state.timelineDragging = false;
+      seekTimeline();
+    });
     $("#auto-advance").checked = state.autoAdvance;
     $("#auto-advance").addEventListener("change", (e) => {
       state.autoAdvance = e.target.checked;
@@ -1334,9 +1394,9 @@ nav.bottom button:hover { color: var(--text); }
 
   // ---- Full screen (landscape) -------------------------------------------
   async function enterFullScreen() {
-    const frame = document.querySelector(".player-frame");
+    const shell = $("#player-shell");
     try {
-      if (frame.requestFullscreen) await frame.requestFullscreen();
+      if (shell.requestFullscreen) await shell.requestFullscreen();
       if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
     } catch (_) { /* browser refused; the player's own fullscreen button still works */ }
   }
