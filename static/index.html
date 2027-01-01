@@ -83,9 +83,13 @@ header { position: sticky; top: 0; z-index: 20; height: var(--header-h); display
 /* ---- Player --------------------------------------------------------- */
 #player-section { background: var(--bg); }
 #player-section.sticky { position: sticky; top: var(--header-h); z-index: 10; }
-.player-head { height: 24px; display: flex; align-items: center; justify-content: center; background: #000;
+.player-head { position: relative; height: 32px; display: flex; align-items: center; justify-content: center; background: #000;
   touch-action: pan-x; user-select: none; }
 .player-head::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: #334155; }
+.player-back { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px;
+ border: 0; border-radius: 50%; background: transparent; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+.player-back:hover { background: rgba(255, 255, 255, .12); }
+.player-back:active { transform: translateY(-50%) scale(.97); }
 .player-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 .player-frame > #player, .player-frame > #player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .tap-zone { position: absolute; top: 0; bottom: 0; width: 14%; z-index: 2; background: transparent; }
@@ -234,7 +238,9 @@ nav.bottom button:hover { color: var(--text); }
 <main>
   <section id="view-home">
     <div id="player-section" class="hidden">
-      <div class="player-head" id="player-head" aria-label="Swipe up for full screen, down to exit"></div>
+      <div class="player-head" id="player-head" aria-label="Swipe up for full screen, down to exit">
+        <button class="player-back" id="player-back" type="button" aria-label="Back to lessons">‹</button>
+      </div>
       <div class="player-frame">
         <div id="player"></div>
         <div class="tap-zone left" id="zone-left" aria-hidden="true"></div>
@@ -575,6 +581,25 @@ nav.bottom button:hover { color: var(--text); }
     if (!state.autoAdvance) return;
     const next = state.upNext[0];
     if (next) playVideo(next.video_id, next, true);
+  }
+
+  function closePlayer() {
+    const previousId = state.current && state.current.video_id;
+    saveHistory();
+    releaseWake();
+    clearInterval(state.cueTimer);
+    clearInterval(state.saveTimer);
+    if (state.playerReady && state.player && state.player.stopVideo) state.player.stopVideo();
+    state.current = null;
+    state.advanceTriggered = false;
+    refreshUpNext();
+    $("#player-section").classList.add("hidden");
+    $("#player-section").classList.remove("sticky");
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    requestAnimationFrame(() => {
+      const card = Array.from(document.querySelectorAll(".card")).find((el) => el.dataset.id === previousId);
+      if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
   }
 
   function countShort() {
@@ -1119,6 +1144,7 @@ nav.bottom button:hover { color: var(--text); }
       runSearch($("#search-input").value);
     });
     $("#cast-btn").addEventListener("click", castCurrent);
+    $("#player-back").addEventListener("click", closePlayer);
     $("#auto-advance").checked = state.autoAdvance;
     $("#auto-advance").addEventListener("change", (e) => {
       state.autoAdvance = e.target.checked;
