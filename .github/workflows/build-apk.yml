@@ -1,0 +1,177 @@
+name: Build signed GrowPlay APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_host:
+        description: Public HTTPS host for SERVER_HOST (for example api.example.com)
+        required: false
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "growplay-android/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 Temurin
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 34 platform and build tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Provision Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Update SERVER_HOST
+        env:
+          SERVER_HOST_VALUE: ${{ inputs.server_host || vars.SERVER_HOST || '' }}
+        run: |
+          if [ -n "$SERVER_HOST_VALUE" ]; then
+            python3 - <<'PY'
+          import json
+          import pathlib
+          import re
+
+          host = __import__("os").environ["SERVER_HOST_VALUE"]
+          path = pathlib.Path("growplay-android/app/build.gradle")
+          text = path.read_text()
+          pattern = re.compile(
+              r"(buildConfigField\s+'String',\s+'SERVER_HOST',\s+)"
+              r"(?:'[^']*'|\"(?:[^\"\\]|\\.)*\")"
+          )
+          updated, count = pattern.subn(
+              lambda match: match.group(1) + json.dumps(host),
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not find exactly one SERVER_HOST buildConfigField")
+          path.write_text(updated)
+          print(f"Updated SERVER_HOST to {host}")
+          PY
+          else
+            echo "No SERVER_HOST override provided; keeping the current build.gradle value."
+          fi
+
+      - name: Generate or restore release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD_SECRET: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD_SECRET: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_FILE="$RUNNER_TEMP/growplay-release.jks"
+          INFO_FILE="$RUNNER_TEMP/keystore-info.txt"
+
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD_SECRET" ] || [ -z "$KEY_PASSWORD_SECRET" ]; then
+              echo "KEYSTORE_BASE64 is configured, so KEYSTORE_PASSWORD and KEY_PASSWORD secrets are required."
+              exit 1
+            fi
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            STORE_PASSWORD="$KEYSTORE_PASSWORD_SECRET"
+            KEY_PASSWORD="$KEY_PASSWORD_SECRET"
+            KEY_ALIAS="${KEY_ALIAS_SECRET:-growplay}"
+            printf '%s\n' \
+              "source=restored-from-secrets" \
+              "key_alias=$KEY_ALIAS" \
+              "store_password=stored in GitHub secret KEYSTORE_PASSWORD" \
+              "key_password=stored in GitHub secret KEY_PASSWORD" \
+              > "$INFO_FILE"
+          else
+            STORE_PASSWORD="$(openssl rand -hex 24)"
+            KEY_PASSWORD="$STORE_PASSWORD"
+            KEY_ALIAS="growplay"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storepass "$STORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=GrowPlay,O=GrowPlay,C=US"
+            printf '%s\n' \
+              "source=generated-in-runner" \
+              "key_alias=$KEY_ALIAS" \
+              "store_password=$STORE_PASSWORD" \
+              "key_password=$KEY_PASSWORD" \
+              > "$INFO_FILE"
+          fi
+
+          mkdir -p "$HOME/.gradle"
+          cat > "$HOME/.gradle/gradle.properties" <<EOF
+          GROWPLAY_KEYSTORE_FILE=$KEYSTORE_FILE
+          GROWPLAY_KEYSTORE_PASSWORD=$STORE_PASSWORD
+          GROWPLAY_KEY_ALIAS=$KEY_ALIAS
+          GROWPLAY_KEY_PASSWORD=$KEY_PASSWORD
+          EOF
+          echo "Release keystore ready."
+
+      - name: Generate Gradle wrapper
+        working-directory: growplay-android
+        run: |
+          gradle wrapper --gradle-version 8.7
+          chmod +x gradlew
+
+      - name: Build release APK with debug fallback
+        id: build
+        working-directory: growplay-android
+        run: |
+          set -o pipefail
+          if ./gradlew assembleRelease; then
+            echo "release_built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release build failed; trying debug fallback."
+            echo "release_built=false" >> "$GITHUB_OUTPUT"
+            ./gradlew assembleDebug
+          fi
+
+      - name: Upload signed release APK
+        if: steps.build.outputs.release_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: growplay-release-apk
+          path: growplay-android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload debug fallback APK
+        if: steps.build.outputs.release_built != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: growplay-debug-fallback-apk
+          path: growplay-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload release keystore backup
+        if: ${{ always() && steps.build.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: growplay-release-keystore
+          path: |
+            ${{ runner.temp }}/growplay-release.jks
+            ${{ runner.temp }}/keystore-info.txt
+          if-no-files-found: error
+          retention-days: 90
