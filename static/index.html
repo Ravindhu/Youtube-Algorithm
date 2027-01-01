@@ -92,6 +92,10 @@ header { position: sticky; top: 0; z-index: 20; height: var(--header-h); display
 .player-back:active { transform: translateY(-50%) scale(.97); }
 .player-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 .player-frame > #player, .player-frame > #player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.player-control-bar { display: flex; justify-content: center; padding: 8px 12px; background: #000; }
+.player-pause { min-width: 96px; background: var(--surface-2); color: var(--text); border: 0;
+  border-radius: var(--radius-pill); padding: 8px 18px; font-size: 13px; font-weight: 600; }
+.player-pause:hover { background: var(--surface-3); }
 .tap-zone { position: absolute; top: 0; bottom: 0; width: 14%; z-index: 2; background: transparent; }
 .tap-zone.left { left: 0; }
 .tap-zone.right { right: 0; }
@@ -245,6 +249,9 @@ nav.bottom button:hover { color: var(--text); }
         <div id="player"></div>
         <div class="tap-zone left" id="zone-left" aria-hidden="true"></div>
         <div class="tap-zone right" id="zone-right" aria-hidden="true"></div>
+      </div>
+      <div class="player-control-bar">
+        <button class="player-pause" id="player-pause" type="button" aria-label="Pause video">Pause</button>
       </div>
       <div id="now-title"></div>
       <div id="translated-caption" aria-live="polite"></div>
@@ -483,10 +490,11 @@ nav.bottom button:hover { color: var(--text); }
     state.player = new YT.Player("player", {
       host: "https://www.youtube-nocookie.com",
       videoId,
-      playerVars: { rel: 0, modestbranding: 1, playsinline: 1, autoplay: 1, start: startSeconds },
+      playerVars: { rel: 0, modestbranding: 1, controls: 0, playsinline: 1, autoplay: 1, start: startSeconds },
       events: {
         onReady: () => {
           state.playerReady = true;
+          setPauseButton(false);
           if (state.pendingLoad) {
             const p = state.pendingLoad;
             state.pendingLoad = null;
@@ -503,6 +511,7 @@ nav.bottom button:hover { color: var(--text); }
     const known = card || state.known.get(videoId) || { video_id: videoId, title: "" };
     state.current = known;
     state.advanceTriggered = false;
+    setPauseButton(false);
     refreshUpNext();
     const resume = Number(known.resume_position_sec) || 0;
     const duration = Number(known.duration_sec) || 0;
@@ -565,16 +574,34 @@ nav.bottom button:hover { color: var(--text); }
     const S = YT.PlayerState;
     nativeCall("setPlaybackActive", event.data === S.PLAYING);
     if (event.data === S.PLAYING) {
+      setPauseButton(false);
       acquireWake();
       countShort();
     } else if (event.data === S.PAUSED) {
+      setPauseButton(true);
       releaseWake();
       saveHistory();
     } else if (event.data === S.ENDED) {
+      setPauseButton(true);
       releaseWake();
       saveHistory();
       if (state.autoAdvance) playNext();
     }
+
+  }
+
+  function setPauseButton(paused) {
+    const button = $("#player-pause");
+    button.textContent = paused ? "Play" : "Pause";
+    button.setAttribute("aria-label", paused ? "Play video" : "Pause video");
+    button.dataset.paused = paused ? "true" : "false";
+  }
+
+  function togglePause() {
+    if (!state.playerReady || !state.player) return;
+    const paused = $("#player-pause").dataset.paused !== "false";
+    if (paused) state.player.playVideo();
+    else state.player.pauseVideo();
   }
 
   function playNext() {
@@ -592,6 +619,7 @@ nav.bottom button:hover { color: var(--text); }
     if (state.playerReady && state.player && state.player.stopVideo) state.player.stopVideo();
     state.current = null;
     state.advanceTriggered = false;
+    setPauseButton(true);
     refreshUpNext();
     $("#player-section").classList.add("hidden");
     $("#player-section").classList.remove("sticky");
@@ -1145,6 +1173,7 @@ nav.bottom button:hover { color: var(--text); }
     });
     $("#cast-btn").addEventListener("click", castCurrent);
     $("#player-back").addEventListener("click", closePlayer);
+    $("#player-pause").addEventListener("click", togglePause);
     $("#auto-advance").checked = state.autoAdvance;
     $("#auto-advance").addEventListener("change", (e) => {
       state.autoAdvance = e.target.checked;
