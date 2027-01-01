@@ -29,6 +29,7 @@
   --radius-pill: 999px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 }
+
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -111,6 +112,17 @@ details.panel p, details.panel li { font-size: 14px; line-height: 1.5; }
 .card:hover .thumb img { transform: scale(1.02); }
 .dur { position: absolute; right: 8px; bottom: 8px; background: rgba(0, 0, 0, 0.82); color: #fff;
   font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; }
+.score { position: absolute; left: 8px; top: 8px; background: rgba(0, 0, 0, 0.82); color: #fff;
+  font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+.up-next-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.up-next-head label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#up-next-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.up-next-item { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; text-align: left;
+ background: var(--surface-2); border: 1px solid var(--outline); border-radius: 10px; padding: 10px 12px; color: var(--text); }
+.up-next-item:hover { background: var(--surface-3); }
+.up-next-item .title { font-size: 13px; -webkit-line-clamp: 1; }
+.up-next-item .sub { grid-column: 1 / -1; margin-top: 0; }
+.up-next-item .score-text { color: var(--accent-2); font-size: 12px; font-weight: 700; }
 .progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent-2); }
 .meta { display: flex; gap: 12px; padding: 10px 12px 0; }
 .avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; background: var(--surface-2); object-fit: cover; }
@@ -236,6 +248,14 @@ nav.bottom button:hover { color: var(--text); }
       <details class="panel" id="comments-panel">
         <summary>Comments</summary>
         <ul id="comments-list"></ul>
+      </details>
+      <details class="panel" id="up-next-panel" open>
+        <summary>Up Next (Approved Lessons)</summary>
+        <div class="up-next-head">
+          <span class="sub">Approved for this device, excluding blocked channels.</span>
+          <label><input id="auto-advance" type="checkbox" checked> Auto-advance</label>
+        </div>
+        <ul id="up-next-list"></ul>
       </details>
     </div>
     <div class="chips" id="theme-chips"></div>
@@ -413,7 +433,11 @@ nav.bottom button:hover { color: var(--text); }
     tag: "All",
     known: new Map(),       // video_id -> card
     queue: [],              // ordered video ids for auto-advance
+    approved: [],           // all approved cards for this device
+    upNext: [],             // approved cards excluding current
     current: null,          // card currently loaded
+    autoAdvance: localStorage.getItem("growplay-auto-advance") !== "false",
+    advanceTriggered: false,
     player: null,
     playerReady: false,
     pendingLoad: null,
@@ -451,17 +475,23 @@ nav.bottom button:hover { color: var(--text); }
       events: {
         onReady: () => {
           state.playerReady = true;
-          if (state.pendingLoad) { const p = state.pendingLoad; state.pendingLoad = null; state.player.loadVideoById(p); }
+          if (state.pendingLoad) {
+            const p = state.pendingLoad;
+            state.pendingLoad = null;
+            state.player.loadVideoById(p.loadByString ? p.videoId : p);
+          }
         },
         onStateChange: onPlayerState,
       },
     });
   }
 
-  function playVideo(videoId, card) {
+  function playVideo(videoId, card, loadByString = false) {
     if (!state.ytReady) { state.pendingPlay = videoId; return; }
     const known = card || state.known.get(videoId) || { video_id: videoId, title: "" };
     state.current = known;
+    state.advanceTriggered = false;
+    refreshUpNext();
     const resume = Number(known.resume_position_sec) || 0;
     const duration = Number(known.duration_sec) || 0;
     const start = resume >= 5 && duration - resume >= 10 ? Math.floor(resume) : 0;
@@ -474,9 +504,9 @@ nav.bottom button:hover { color: var(--text); }
     if (!state.player) {
       createPlayer(videoId, start);
     } else if (state.playerReady) {
-      state.player.loadVideoById({ videoId, startSeconds: start });
+      state.player.loadVideoById(loadByString ? videoId : { videoId, startSeconds: start });
     } else {
-      state.pendingLoad = { videoId, startSeconds: start };
+      state.pendingLoad = { videoId, startSeconds: start, loadByString };
     }
 
     state.queue = state.queue.includes(videoId) ? state.queue : [videoId];
@@ -531,15 +561,14 @@ nav.bottom button:hover { color: var(--text); }
     } else if (event.data === S.ENDED) {
       releaseWake();
       saveHistory();
-      playNext();
+      if (state.autoAdvance) playNext();
     }
   }
 
   function playNext() {
-    if (!state.current) return;
-    const idx = state.queue.indexOf(state.current.video_id);
-    const next = idx >= 0 ? state.queue[idx + 1] : undefined;
-    if (next) playVideo(next);
+    if (!state.autoAdvance) return;
+    const next = state.upNext[0];
+    if (next) playVideo(next.video_id, next, true);
   }
 
   function countShort() {
@@ -580,8 +609,15 @@ nav.bottom button:hover { color: var(--text); }
   }
 
   function syncCaption() {
-    if (!state.playerReady || !state.cues.length) return;
+    if (!state.playerReady || !state.current) return;
     const t = state.player.getCurrentTime ? state.player.getCurrentTime() : 0;
+    const duration = state.player.getDuration ? state.player.getDuration() : 0;
+    const remaining = duration - t;
+    if (state.autoAdvance && !state.advanceTriggered && duration > 0 && remaining > 0 && remaining <= 1.5) {
+      state.advanceTriggered = true;
+      playNext();
+    }
+    if (!state.cues.length) return;
     const cue = state.cues.find((c) => t >= c.start && t < c.end);
     const text = cue ? cue.text : "";
     if (text !== state.lastCaption) {
@@ -627,10 +663,14 @@ nav.bottom button:hover { color: var(--text); }
       ? Math.min(100, (card.resume_position_sec / card.duration_sec) * 100) : 0;
     const blockBtn = opts.block && sessionStorage.getItem("growplay-pin")
       ? `<button class="btn block" data-block="${esc(card.channel_id)}" type="button">Block channel</button>` : "";
+    const score = Number(card.score);
+    const scoreBadge = score >= 1 && score <= 10
+      ? `<span class="score">Score ${score}/10</span>` : "";
     return `
       <article class="card" data-id="${esc(card.video_id)}">
         <div class="thumb">
           <img loading="lazy" alt="" src="${esc(card.thumbnail_url)}">
+          ${scoreBadge}
           <span class="dur">${esc(card.duration)}</span>
           ${progress ? `<div class="progress" style="width:${progress.toFixed(1)}%"></div>` : ""}
         </div>
@@ -699,6 +739,32 @@ nav.bottom button:hover { color: var(--text); }
     state.queue = cards.map((c) => c.video_id);
     showNotice("#feed-notice", cards.length ? "" :
       "Nothing is approved here yet. A parent can add themes or tune this device.");
+  }
+
+  function refreshUpNext() {
+    const currentId = state.current && state.current.video_id;
+    state.upNext = state.approved.filter((card) => card.video_id !== currentId);
+    state.queue = state.upNext.map((card) => card.video_id);
+    renderUpNext();
+  }
+
+  function renderUpNext() {
+    const list = $("#up-next-list");
+    list.innerHTML = state.upNext.map((card) => {
+      const score = Number(card.score);
+      const scoreText = score >= 1 && score <= 10 ? `Score ${score}/10` : "";
+      return `<li><button class="up-next-item" type="button" data-up-next="${esc(card.video_id)}">
+        <span class="title">${esc(card.translated_title || card.title)}</span>
+        <span class="score-text">${esc(scoreText)}</span>
+        <span class="sub">${esc(card.channel)}${card.tag ? " · " + esc(card.tag) : ""}${card.duration ? " · " + esc(card.duration) : ""}</span>
+      </button></li>`;
+    }).join("") || "<li class=\"sub\">No other approved lessons are available.</li>";
+  }
+
+  async function loadUpNext() {
+    const data = await api(`/api/videos?device=${enc(DEVICE)}&theme_id=All&tag=All`);
+    state.approved = (data.videos || []).filter((card) => card.video_id);
+    refreshUpNext();
   }
 
   // ---- Search ------------------------------------------------------------
@@ -958,6 +1024,7 @@ nav.bottom button:hover { color: var(--text); }
     adminMsg("Device settings saved.");
     await loadThemesForFeed();
     await loadFeed();
+    await loadUpNext();
     checkScreenTime();   // refresh the daily limits and bedtime status
   }
 
@@ -1002,6 +1069,7 @@ nav.bottom button:hover { color: var(--text); }
         state.current = null;
       }
       await loadFeed();
+      await loadUpNext();
       refreshBlocked();
     } catch (err) {
       if (err.status === 401 || err.status === 429) lockParent(err.message);
@@ -1045,6 +1113,17 @@ nav.bottom button:hover { color: var(--text); }
       runSearch($("#search-input").value);
     });
     $("#cast-btn").addEventListener("click", castCurrent);
+    $("#auto-advance").checked = state.autoAdvance;
+    $("#auto-advance").addEventListener("change", (e) => {
+      state.autoAdvance = e.target.checked;
+      localStorage.setItem("growplay-auto-advance", state.autoAdvance ? "true" : "false");
+    });
+    $("#up-next-list").addEventListener("click", (e) => {
+      const item = e.target.closest("[data-up-next]");
+      if (!item) return;
+      const card = state.approved.find((c) => c.video_id === item.dataset.upNext);
+      if (card) playVideo(card.video_id, card, true);
+    });
 
     $("#theme-chips").addEventListener("click", (e) => {
       const b = e.target.closest("[data-theme]");
@@ -1098,6 +1177,7 @@ nav.bottom button:hover { color: var(--text); }
         const count = Object.values(data.added || {}).reduce((a, b) => a + b, 0);
         toast(`Added ${count} lesson(s).${(data.reused || []).length ? " Some results were reused." : ""}`, 5000);
         loadFeed();
+        loadUpNext();
       } catch (err) {
         if (err.status === 401 || err.status === 429) lockParent(err.message);
         else toast("Refresh failed. Try again later.");
@@ -1128,6 +1208,7 @@ nav.bottom button:hover { color: var(--text); }
         await api(`/api/blocklist/${enc(b.dataset.unblock)}`, { method: "DELETE", parent: true });
         refreshBlocked();
         loadFeed();
+        loadUpNext();
       } catch (_) { toast("Could not unblock."); }
     });
     document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeParent));
@@ -1141,7 +1222,11 @@ nav.bottom button:hover { color: var(--text); }
 
     const banner = $("#offline-banner");
     const setOnline = () => banner.classList.toggle("show", !navigator.onLine);
-    window.addEventListener("online", () => { setOnline(); loadFeed().catch(() => {}); });
+    window.addEventListener("online", () => {
+      setOnline();
+      loadFeed().catch(() => {});
+      loadUpNext().catch(() => {});
+    });
     window.addEventListener("offline", setOnline);
     setOnline();
   }
@@ -1208,6 +1293,10 @@ nav.bottom button:hover { color: var(--text); }
     } catch (_) {
       showNotice("#feed-notice", "Lessons could not be loaded. Check your connection and try again.");
     }
+    loadUpNext().catch(() => {
+      state.approved = [];
+      refreshUpNext();
+    });
     checkScreenTime();
     setInterval(tickScreenTime, 60000);
     const shared = params.get("open_video");
