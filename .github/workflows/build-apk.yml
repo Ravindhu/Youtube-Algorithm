@@ -12,9 +12,10 @@ on:
       - main
     paths:
       - "growplay-android/**"
+      - "!growplay-android/releases/app-release.apk"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -54,6 +55,9 @@ jobs:
           import re
 
           host = __import__("os").environ["SERVER_HOST_VALUE"]
+          host = host.removeprefix("https://").removeprefix("http://").rstrip("/")
+          if not host:
+              raise SystemExit("SERVER_HOST must not be empty")
           path = pathlib.Path("growplay-android/app/build.gradle")
           text = path.read_text()
           pattern = re.compile(
@@ -71,34 +75,36 @@ jobs:
           print(f"Updated SERVER_HOST to {host}")
           PY
           else
-            echo "No SERVER_HOST override provided; keeping the current build.gradle value."
+            echo "SERVER_HOST is required. Set vars.SERVER_HOST or provide the server_host input."
+            exit 1
           fi
 
       - name: Generate or restore release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS_SECRET: ${{ secrets.KEYSTORE_PASS }}
           KEYSTORE_PASSWORD_SECRET: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD_SECRET: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          KEYSTORE_FILE="$RUNNER_TEMP/growplay-release.jks"
+          KEYSTORE_FILE="$GITHUB_WORKSPACE/growplay-android/release.jks"
           INFO_FILE="$RUNNER_TEMP/keystore-info.txt"
 
           if [ -n "$KEYSTORE_BASE64" ]; then
-            if [ -z "$KEYSTORE_PASSWORD_SECRET" ] || [ -z "$KEY_PASSWORD_SECRET" ]; then
-              echo "KEYSTORE_BASE64 is configured, so KEYSTORE_PASSWORD and KEY_PASSWORD secrets are required."
+            STORE_PASSWORD="${KEYSTORE_PASS_SECRET:-${KEYSTORE_PASSWORD_SECRET:-}}"
+            if [ -z "$STORE_PASSWORD" ]; then
+              echo "KEYSTORE_BASE64 is configured, so secrets.KEYSTORE_PASS is required."
               exit 1
             fi
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
-            STORE_PASSWORD="$KEYSTORE_PASSWORD_SECRET"
-            KEY_PASSWORD="$KEY_PASSWORD_SECRET"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            KEY_PASSWORD="${KEY_PASSWORD_SECRET:-$STORE_PASSWORD}"
             KEY_ALIAS="${KEY_ALIAS_SECRET:-growplay}"
             printf '%s\n' \
               "source=restored-from-secrets" \
               "key_alias=$KEY_ALIAS" \
-              "store_password=stored in GitHub secret KEYSTORE_PASSWORD" \
-              "key_password=stored in GitHub secret KEY_PASSWORD" \
+              "store_password=stored in GitHub secret KEYSTORE_PASS" \
+              "key_password=stored in GitHub secret KEY_PASSWORD or KEYSTORE_PASS" \
               > "$INFO_FILE"
           else
             STORE_PASSWORD="$(openssl rand -hex 24)"
@@ -158,6 +164,23 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - name: Commit release APK to main
+        if: steps.build.outputs.release_built == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p growplay-android/releases
+          cp growplay-android/app/build/outputs/apk/release/app-release.apk \
+            growplay-android/releases/app-release.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add growplay-android/releases/app-release.apk
+          if git diff --cached --quiet; then
+            echo "The release APK is unchanged."
+          else
+            git commit -m "Update GrowPlay release APK"
+            git push origin HEAD:main
+          fi
+
       - name: Upload debug fallback APK
         if: steps.build.outputs.release_built != 'true'
         uses: actions/upload-artifact@v4
@@ -173,7 +196,7 @@ jobs:
         with:
           name: growplay-release-keystore
           path: |
-            ${{ runner.temp }}/growplay-release.jks
+            growplay-android/release.jks
             ${{ runner.temp }}/keystore-info.txt
           if-no-files-found: error
           retention-days: 90

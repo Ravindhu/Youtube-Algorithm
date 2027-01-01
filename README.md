@@ -109,16 +109,25 @@ curl -X PUT https://yourdomain.com/api/devices/kid-a/themes -H "Content-Type: ap
 
 ## Android app (`growplay-android/`)
 
-- Set your public host in `app/build.gradle` (`SERVER_HOST`) and in the
-  `<intent-filter>` hosts if you change domains.
-- Build: open the folder in Android Studio (or run `./gradlew assembleRelease`
-  after adding the Gradle wrapper with `gradle wrapper`).
-- **Keystore (keep it safe):** create one with
-  `keytool -genkeypair -v -keystore growplay-release.jks -alias growplay -keyalg RSA -keysize 4096 -validity 10000`,
-  then put the four `GROWPLAY_*` values from `app/build.gradle` in
-  `~/.gradle/gradle.properties`. Back up the `.jks` and its passwords off the
-  server. Every future build must use the same key, or it will not install
-  over the existing app and the device's stored settings are lost.
+- GitHub Actions builds the signed release APK in the cloud. Open **Actions →
+  Build signed GrowPlay APK → Run workflow**, choose `main`, and optionally
+  provide `server_host`. A push to `main` touching `growplay-android/**` also
+  builds it. The workflow copies the release APK to
+  `growplay-android/releases/app-release.apk` and commits it back to `main`.
+- Repository **Variables**: add `SERVER_HOST` with your live HTTPS host only,
+  for example `growplay.example.com` (do not include `https://`). The workflow
+  uses the manual `server_host` input first, then `vars.SERVER_HOST`. If neither
+  is set, the build stops instead of using a stale host.
+- Repository **Secrets**: add `KEYSTORE_BASE64` with the base64 encoding of your
+  backed-up `.jks` file, and `KEYSTORE_PASS` with that keystore's store password.
+  The workflow decodes the keystore to `growplay-android/release.jks` and reuses
+  it, so future APK updates keep the same signing identity. The expected key
+  alias is `growplay`; if your backed-up keystore uses another alias, also add
+  the optional `KEY_ALIAS` secret. If the key password differs from the store
+  password, also add the optional `KEY_PASSWORD` secret.
+- Keep the `.jks` backed up off GitHub and keep `KEYSTORE_PASS` private. Every
+  future build must use the same signing key, or the update will not install over
+  the existing app and the device's stored settings may be lost.
 - Device setup (about 30 seconds): open GrowPlay, tap the logo five times, unlock
   with fingerprint or screen lock, tap **Manage Official YouTube**, then **Disable**.
   Set the GrowPlay icon in the same home-screen slot and enable App pinning.
