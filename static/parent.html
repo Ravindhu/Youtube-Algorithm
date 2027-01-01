@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<title>Parent panel · GrowPlay</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b1120;
+    --surface-1: #121a2c;
+    --surface-2: #1b2539;
+    --surface-3: #263349;
+    --outline: rgba(148, 163, 184, 0.16);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #0d9488;
+    --accent-2: #2dd4bf;
+    --accent-container: rgba(13, 148, 136, 0.22);
+    --warn: #fdba74;
+    --danger: #b91c1c;
+    --radius: 16px;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh; padding: 0 0 env(safe-area-inset-bottom); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; transition: background-color .2s var(--ease), transform .1s var(--ease); }
+  button:active { transform: scale(0.97); }
+  :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .hidden { display: none !important; }
+  a { color: var(--accent-2); }
+
+  header.top { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center;
+    gap: 12px; padding: 12px 16px; background: var(--surface-1); border-bottom: 1px solid var(--outline); }
+  header.top h1 { font-size: 18px; margin: 0; font-weight: 650; flex: 1 1 auto; }
+  header.top select { background: var(--surface-2); border: 1px solid var(--outline); border-radius: 10px;
+    padding: 8px 10px; max-width: 220px; }
+
+  main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  @media (min-width: 900px) { main { grid-template-columns: 1fr 1fr; } .wide { grid-column: 1 / -1; } }
+
+  .card { background: var(--surface-1); border: 1px solid var(--outline); border-radius: var(--radius); padding: 18px; min-width: 0; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; font-weight: 650; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .stack { display: grid; gap: 10px; }
+
+  .btn { display: inline-block; background: var(--surface-2); border: 1px solid var(--outline); border-radius: 999px;
+    padding: 9px 16px; font-size: 14px; color: var(--text); text-decoration: none; }
+  .btn:hover { background: var(--surface-3); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #0f766e; }
+  .btn.danger { background: transparent; border-color: #7f1d1d; color: #fca5a5; }
+  .btn.small { padding: 6px 12px; font-size: 13px; }
+  .btn.on { background: var(--accent-container); border-color: var(--accent); color: var(--accent-2); }
+
+  .meter { height: 10px; background: var(--surface-3); border-radius: 999px; overflow: hidden; margin: 8px 0 4px; }
+  .meter > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .3s var(--ease); }
+  .meter.warn > span { background: var(--warn); }
+
+  .stat { display: grid; gap: 2px; margin-bottom: 14px; }
+  .stat strong { font-size: 15px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px;
+    background: var(--surface-3); color: var(--muted); }
+  .pill.on { background: var(--accent-container); color: var(--accent-2); }
+  .pill.warn { background: rgba(253, 186, 116, 0.16); color: var(--warn); }
+
+  form.grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 560px) { form.grid { grid-template-columns: 1fr 1fr; } }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  input[type=text], input[type=number], input[type=time], input[type=password], select, textarea {
+    background: var(--surface-2); border: 1px solid var(--outline); border-radius: 10px; padding: 9px 10px;
+    color: var(--text); width: 100%; min-width: 0; }
+  textarea { min-height: 70px; resize: vertical; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .checks label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--outline); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { background: var(--surface-2); border: 1px solid var(--outline); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+  .tabs button.active { background: var(--accent-container); border-color: var(--accent); color: var(--accent-2); }
+
+  .list { display: grid; gap: 8px; max-height: 480px; overflow: auto; padding-right: 2px; }
+  .item { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center;
+    background: var(--surface-2); border-radius: 12px; padding: 8px; min-width: 0; }
+  .item img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--surface-3); }
+  .item .t { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .s { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .acts { display: flex; flex-direction: column; gap: 6px; }
+  .simple { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0;
+    border-bottom: 1px solid var(--outline); font-size: 14px; }
+  .simple:last-child { border-bottom: 0; }
+
+  .theme { padding: 12px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 6px; margin-bottom: 8px; }
+  .theme .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .theme .tags { font-size: 12px; color: var(--muted); }
+
+  #gate { max-width: 360px; margin: 12vh auto 0; padding: 0 16px; }
+  #gate .card { display: grid; gap: 12px; }
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--surface-3); color: var(--text); padding: 10px 16px; border-radius: 12px; font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: calc(100vw - 32px); z-index: 50; }
+  .empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
+  @media (max-width: 480px) { .item { grid-template-columns: 72px 1fr; } .item img { width: 72px; }
+    .item .acts { grid-column: 1 / -1; flex-direction: row; } }
+</style>
+</head>
+<body>
+
+<div id="gate" class="hidden">
+  <div class="card">
+    <h1 style="font-size:20px;margin:0">Parent panel</h1>
+    <p class="muted" style="margin:0">Enter the parent PIN to manage GrowPlay on every device.</p>
+    <form id="pin-form" class="stack">
+      <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="Parent PIN">
+      <div class="row">
+        <button class="btn primary" type="submit">Unlock</button>
+        <a class="btn" href="/">Back to player</a>
+      </div>
+    </form>
+    <div id="native-unlock" class="hidden">
+      <button class="btn" id="bio-unlock" type="button">Unlock with fingerprint or screen lock</button>
+    </div>
+    <p id="gate-msg" class="muted" style="margin:0;min-height:1.2em"></p>
+  </div>
+</div>
+
+<div id="panel" class="hidden" style="display:contents">
+  <header class="top">
+    <h1>Parent panel</h1>
+    <select id="device-select" aria-label="Device"></select>
+    <a class="btn small" id="open-player" href="/">Player</a>
+    <a class="btn small" id="open-tv" href="/tv">TV</a>
+    <button class="btn small" id="lock-panel" type="button">Lock panel</button>
+  </header>
+
+  <main>
+    <!-- Today -->
+    <section class="card" id="sec-today">
+      <h2>Today on this device</h2>
+      <div class="stat">
+        <span class="muted" id="screen-label">Screen time</span>
+        <strong id="screen-text">–</strong>
+        <div class="meter" id="screen-meter"><span style="width:0"></span></div>
+        <span id="screen-reason" class="pill">–</span>
+      </div>
+      <div class="row">
+        <button class="btn small" data-add-min="15" type="button">+15 min</button>
+        <button class="btn small" data-add-min="30" type="button">+30 min</button>
+        <button class="btn small" id="toggle-lock" type="button">Lock now</button>
+      </div>
+      <div class="stat" style="margin-top:16px">
+        <span class="muted">Shorts</span>
+        <strong id="shorts-text">–</strong>
+        <div class="meter" id="shorts-meter"><span style="width:0"></span></div>
+      </div>
+      <div class="row">
+        <button class="btn small" data-add-shorts="2" type="button">+2 Shorts</button>
+        <button class="btn small" data-add-shorts="5" type="button">+5 Shorts</button>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn danger small" id="reset-today" type="button">Reset today</button>
+        <span class="muted">Clears today's usage and any extra time, Shorts or lock.</span>
+      </div>
+    </section>
+
+    <!-- Device settings -->
+    <section class="card" id="sec-settings">
+      <h2>Device settings</h2>
+      <form id="settings-form" class="grid">
+        <label>Name <input type="text" name="label" maxlength="60"></label>
+        <label>Child age <input type="number" name="child_age" min="3" max="17"></label>
+        <label>Language code <input type="text" name="target_lang" maxlength="12"></label>
+        <label>Time zone <input type="text" name="timezone" maxlength="64"></label>
+        <label>Daily minutes <input type="number" name="daily_minutes_limit" min="0" max="600"></label>
+        <label>Daily Shorts <input type="number" name="daily_shorts_limit" min="0" max="50"></label>
+        <label>Bedtime starts <input type="time" name="bedtime_start"></label>
+        <label>Bedtime ends <input type="time" name="bedtime_end"></label>
+        <div style="grid-column:1/-1" class="stack">
+          <span class="muted">Themes this device can watch</span>
+          <div class="checks" id="set-themes"></div>
+        </div>
+        <div style="grid-column:1/-1" class="row">
+          <button class="btn primary" type="submit">Save device settings</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Themes and tags -->
+    <section class="card" id="sec-themes">
+      <h2>Themes and tags</h2>
+      <div id="theme-list"></div>
+      <details style="margin-top:12px">
+        <summary class="muted" style="cursor:pointer">Add a theme</summary>
+        <form id="theme-add" class="grid" style="margin-top:12px">
+          <label>Name <input type="text" name="name" maxlength="60" required></label>
+          <label>Min score <input type="number" name="min_score" min="1" max="10" value="8"></label>
+          <label style="grid-column:1/-1">Search words <input type="text" name="search_query" minlength="2" maxlength="120" required></label>
+          <label style="grid-column:1/-1">What to look for <textarea name="rubric" minlength="5" maxlength="600" required></textarea></label>
+          <label style="grid-column:1/-1">Tags (comma separated) <input type="text" name="tags" placeholder="Effort, Curiosity"></label>
+          <div style="grid-column:1/-1"><button class="btn primary" type="submit">Add theme</button></div>
+        </form>
+      </details>
+    </section>
+
+    <!-- Lessons -->
+    <section class="card wide" id="sec-lessons">
+      <h2>Lessons on this device</h2>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn" id="refresh-lessons" type="button">Find new lessons</button>
+        <span class="muted" id="lesson-count"></span>
+      </div>
+      <div class="tabs" id="lesson-tabs">
+        <button data-filter="all" class="active" type="button">All</button>
+        <button data-filter="lessons" type="button">Lessons</button>
+        <button data-filter="shorts" type="button">Shorts</button>
+      </div>
+      <div class="list" id="lesson-list"></div>
+    </section>
+
+    <!-- History and cast -->
+    <section class="card" id="sec-history">
+      <h2>Recently watched</h2>
+      <div class="list" id="history-list" style="max-height:320px"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn danger small" id="clear-history" type="button">Clear history</button>
+      </div>
+    </section>
+
+    <section class="card" id="sec-cast">
+      <h2>TV queue</h2>
+      <div class="simple"><span id="cast-text" class="muted">Nothing queued.</span></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn danger small" id="clear-cast" type="button">Clear TV queue</button>
+      </div>
+    </section>
+
+    <!-- Blocked channels -->
+    <section class="card" id="sec-blocked">
+      <h2>Blocked channels</h2>
+      <div id="blocked-list"></div>
+    </section>
+
+    <!-- Native-only controls -->
+    <section class="card hidden" id="sec-native">
+      <h2>This phone</h2>
+      <div class="row">
+        <button class="btn" id="manage-youtube" type="button">Manage official YouTube app</button>
+        <button class="btn" id="kiosk-on" type="button">Turn on kiosk lock</button>
+        <button class="btn" id="kiosk-off" type="button">Turn off kiosk lock</button>
+        <button class="btn" id="cast-settings" type="button">Cast settings</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const enc = encodeURIComponent;
+  const NATIVE = !!window.GrowPlayBridge;
+  const PIN_KEY = "growplay-pin";
+  const params = new URLSearchParams(location.search);
+
+  // Browser storage can throw in private windows, so every access is guarded.
+  const store = {
+    get pin() { try { return sessionStorage.getItem(PIN_KEY) || ""; } catch (_) { return ""; } },
+    set pin(v) { try { if (v) sessionStorage.setItem(PIN_KEY, v); else sessionStorage.removeItem(PIN_KEY); } catch (_) {} },
+    get device() { try { return localStorage.getItem("growplay-device") || ""; } catch (_) { return ""; } },
+    set device(v) { try { localStorage.setItem("growplay-device", v); } catch (_) {} },
+  };
+
+  let device = params.get("device") || store.device || "";
+  let data = null;
+  let lessonFilter = "all";
+
+  function nativeCall(method, ...args) {
+    try {
+      if (NATIVE && typeof window.GrowPlayBridge[method] === "function") window.GrowPlayBridge[method](...args);
+    } catch (_) { /* bridge not ready */ }
+  }
+
+  async function api(path, opts = {}) {
+    const headers = {};
+    let body;
+    if (opts.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(opts.body);
+    }
+    if (opts.parent && store.pin) headers["X-Parent-Pin"] = store.pin;
+    const method = opts.method || (body !== undefined ? "POST" : "GET");
+    const res = await fetch(path, { method, headers, body });
+    let json = null;
+    try { json = await res.json(); } catch (_) { /* empty body */ }
+    if (!res.ok) {
+      let detail = json && json.detail;
+      if (Array.isArray(detail)) detail = detail.map((d) => d.msg || JSON.stringify(d)).join("; ");
+      const err = new Error(detail || res.statusText || "Request failed");
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  }
+
+  function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "text") node.textContent = v;
+      else if (k === "on") for (const [ev, fn] of Object.entries(v)) node.addEventListener(ev, fn);
+      else if (v !== undefined && v !== null && v !== false) node.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of children) if (c) node.append(c);
+    return node;
+  }
+
+  function toast(message, ms = 3500) {
+    const old = $(".toast");
+    if (old) old.remove();
+    const t = el("div", { class: "toast", role: "status", text: message });
+    document.body.append(t);
+    setTimeout(() => t.remove(), ms);
+  }
+
+  // Run an action; a rejected PIN or a lockout returns to the gate.
+  async function run(fn, okMessage) {
+    try {
+      const result = await fn();
+      if (okMessage) toast(okMessage);
+      return result;
+    } catch (err) {
+      if (err.status === 401 || err.status === 429) lockPanel(err.message);
+      else toast(err.message || "Something went wrong.", 5000);
+    }
+  }
+
+  function showGate(msg = "") {
+    $("#panel").classList.add("hidden");
+    $("#gate").classList.remove("hidden");
+    $("#gate-msg").textContent = msg;
+    $("#native-unlock").classList.toggle("hidden", !NATIVE);
+    $("#pin-input").value = "";
+    if (!NATIVE) $("#pin-input").focus();
+  }
+
+  // Locking forgets the PIN for this page only. The native store keeps it so biometrics still work.
+  function lockPanel(msg = "") {
+    store.pin = "";
+    showGate(msg);
+  }
+
+  // ---- Loading ----------------------------------------------------------------
+
+  async function loadDevices() {
+    const { devices } = await api("/api/devices", { parent: true });
+    const select = $("#device-select");
+    select.replaceChildren(...devices.map((d) => el("option", { value: d.device_id, text: d.label || d.device_id })));
+    if (!devices.length) return false;
+    if (!devices.some((d) => d.device_id === device)) device = devices[0].device_id;
+    select.value = device;
+    return true;
+  }
+
+  async function load() {
+    if (!device) return;
+    data = await api(`/api/parent/dashboard?device=${enc(device)}`, { parent: true });
+    store.device = device;
+    const url = new URL(location.href);
+    url.searchParams.set("device", device);
+    history.replaceState(null, "", url);
+    $("#open-player").href = `/?device=${enc(device)}`;
+    $("#open-tv").href = `/tv?device=${enc(device)}`;
+    renderAll();
+  }
+
+  async function openPanel() {
+    $("#gate").classList.add("hidden");
+    $("#panel").classList.remove("hidden");
+    $("#sec-native").classList.toggle("hidden", !NATIVE);
+    if (!device || !(await loadDevices())) {
+      // Nothing to manage yet: the player creates a device the first time it opens.
+      if (!device) { toast("Open the player on a device first, then come back here."); return; }
+    }
+    await load();
+  }
+
+  // ---- Rendering --------------------------------------------------------------
+
+  function renderAll() {
+    renderToday();
+    renderSettings(data.device.theme_ids);
+    renderThemes();
+    renderLessons();
+    renderHistory();
+    renderCast();
+    renderBlocked();
+  }
+
+  function renderToday() {
+    const { screen, shorts, bonus } = data.today;
+    const limit = screen.daily_minutes_limit;
+    const used = screen.elapsed_minutes;
+    $("#screen-text").textContent = `${used} of ${limit} min used` +
+      (screen.bonus_minutes ? ` (+${screen.bonus_minutes} extra today)` : "");
+    setMeter($("#screen-meter"), limit ? used / limit : 1);
+
+    const reasons = { bedtime: "Bedtime", parent_lock: "Locked by parent", time_limit: "Time is up" };
+    const reason = $("#screen-reason");
+    reason.textContent = reasons[screen.reason] || "Available now";
+    reason.className = "pill " + (screen.reason ? "warn" : "on");
+
+    $("#toggle-lock").textContent = screen.parent_lock ? "Unlock now" : "Lock now";
+    $("#toggle-lock").classList.toggle("on", !!screen.parent_lock);
+
+    $("#shorts-text").textContent = `${shorts.watched_today} of ${shorts.daily_limit} watched` +
+      (bonus.bonus_shorts ? ` (+${bonus.bonus_shorts} extra today)` : "");
+    setMeter($("#shorts-meter"), shorts.daily_limit ? shorts.watched_today / shorts.daily_limit : 1);
+  }
+
+  function setMeter(meter, ratio) {
+    const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+    meter.classList.toggle("warn", pct >= 100);
+    meter.firstElementChild.style.width = pct + "%";
+  }
+
+  function renderSettings(selectedIds) {
+    const d = data.device;
+    const form = $("#settings-form");
+    for (const key of ["label", "child_age", "target_lang", "timezone", "daily_minutes_limit",
+      "daily_shorts_limit", "bedtime_start", "bedtime_end"]) {
+      const input = form.elements[key === "label" ? "label" : key];
+      input.value = d[key === "label" ? "label" : key] ?? "";
+    }
+    const selected = new Set(selectedIds);
+    $("#set-themes").replaceChildren(...data.themes.map((t) => el("label", {},
+      el("input", { type: "checkbox", value: t.id, ...(selected.has(t.id) ? { checked: true } : {}) }),
+      el("span", { text: t.name }))));
+  }
+
+  function renderThemes() {
+    const list = $("#theme-list");
+    if (!data.themes.length) { list.replaceChildren(el("p", { class: "empty", text: "No themes yet." })); return; }
+    list.replaceChildren(...data.themes.map((t) => el("div", { class: "theme" },
+      el("div", { class: "head" },
+        el("strong", { text: t.name }),
+        el("span", { class: "row" },
+          el("button", { class: "btn small" + (t.enabled ? " on" : ""), type: "button", text: t.enabled ? "On" : "Off",
+            on: { click: () => run(async () => {
+              await api(`/api/themes/${enc(t.id)}`, { method: "PATCH", parent: true, body: { enabled: !t.enabled } });
+              await load();
+            }) } }),
+          el("button", { class: "btn small danger", type: "button", text: "Delete",
+            on: { click: () => {
+              if (!confirm(`Delete "${t.name}" and its lessons everywhere?`)) return;
+              run(async () => {
+                await api(`/api/themes/${enc(t.id)}`, { method: "DELETE", parent: true });
+                await load();
+              }, "Theme deleted.");
+            } } }))),
+      el("span", { class: "muted", text: `Min score ${t.min_score}. ${t.search_query}` }),
+      el("span", { class: "tags", text: t.tags.length ? `Tags: ${t.tags.join(", ")}` : "No tags" }),
+    )));
+  }
+
+  function lessonRows() {
+    return data.lessons.filter((v) => lessonFilter === "all" ? true
+      : lessonFilter === "shorts" ? v.is_short : !v.is_short);
+  }
+
+  function renderLessons() {
+    $("#lesson-count").textContent = `${data.lesson_count} lessons · ${data.shorts_count} Shorts`;
+    $$("#lesson-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.filter === lessonFilter));
+    const rows = lessonRows();
+    if (!rows.length) { $("#lesson-list").replaceChildren(el("p", { class: "empty", text: "Nothing here yet." })); return; }
+    $("#lesson-list").replaceChildren(...rows.map((v) => el("div", { class: "item" },
+      el("img", { src: v.thumbnail_url, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }),
+      el("div", { style: "min-width:0" },
+        el("div", { class: "t", text: v.translated_title || v.title }),
+        el("div", { class: "s", text: `${v.channel} · ${v.tag || "—"} · score ${v.score}${v.is_short ? " · Short" : ""}` })),
+      el("div", { class: "acts" },
+        el("button", { class: "btn small danger", type: "button", text: "Remove",
+          on: { click: () => {
+            if (!confirm("Remove this lesson from every device?")) return;
+            run(async () => { await api(`/api/videos/${enc(v.video_id)}`, { method: "DELETE", parent: true }); await load(); },
+              "Lesson removed.");
+          } } }),
+        el("button", { class: "btn small", type: "button", text: "Block channel",
+          on: { click: () => {
+            if (!confirm(`Block all lessons from ${v.channel}?`)) return;
+            run(async () => {
+              await api("/api/blocklist", { method: "POST", parent: true,
+                body: { channel_id: v.channel_id, reason: "Blocked from parent panel" } });
+              await load();
+            }, "Channel blocked.");
+          } } })))));
+  }
+
+  function renderHistory() {
+    const list = $("#history-list");
+    if (!data.history.length) { list.replaceChildren(el("p", { class: "empty", text: "Nothing watched yet." })); return; }
+    list.replaceChildren(...data.history.map((v) => el("div", { class: "item" },
+      el("img", { src: v.thumbnail_url, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }),
+      el("div", { style: "min-width:0" },
+        el("div", { class: "t", text: v.translated_title || v.title }),
+        el("div", { class: "s", text: v.channel })))));
+  }
+
+  function renderCast() {
+    const cast = data.cast;
+    $("#cast-text").textContent = cast && cast.video_id
+      ? `Queued for TV: ${cast.video_id}` : "Nothing queued for the TV.";
+  }
+
+  function renderBlocked() {
+    const list = $("#blocked-list");
+    if (!data.blocked.length) { list.replaceChildren(el("p", { class: "empty", text: "No channels blocked." })); return; }
+    list.replaceChildren(...data.blocked.map((b) => el("div", { class: "simple" },
+      el("span", { text: b.channel_id + (b.reason ? ` · ${b.reason}` : "") }),
+      el("button", { class: "btn small", type: "button", text: "Unblock",
+        on: { click: () => run(async () => {
+          await api(`/api/blocklist/${enc(b.channel_id)}`, { method: "DELETE", parent: true });
+          await load();
+        }, "Channel unblocked.") } }))));
+  }
+
+  // ---- Actions ----------------------------------------------------------------
+
+  async function adjustToday(body) {
+    await api(`/api/devices/${enc(device)}/today`, { method: "POST", parent: true, body });
+    await load();
+  }
+
+  function bindEvents() {
+    $("#pin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pin = $("#pin-input").value;
+      store.pin = pin;
+      try {
+        await api("/api/devices", { parent: true });   // checks the PIN
+        $("#pin-input").value = "";
+        if (NATIVE) nativeCall("saveParentPin", pin);
+        await openPanel();
+      } catch (err) {
+        store.pin = "";
+        $("#gate-msg").textContent = err.status === 429
+          ? "Too many attempts. Try again in 15 minutes." : "That PIN was not accepted.";
+      }
+    });
+
+    $("#bio-unlock").addEventListener("click", () => nativeCall("requestParentAuth"));
+    $("#lock-panel").addEventListener("click", () => lockPanel());
+
+    $("#device-select").addEventListener("change", (e) => {
+      device = e.target.value;
+      load().catch((err) => run(async () => { throw err; }));
+    });
+
+    $$("[data-add-min]").forEach((b) => b.addEventListener("click", () =>
+      run(() => adjustToday({ add_minutes: Number(b.dataset.addMin) }), `Added ${b.dataset.addMin} minutes.`)));
+    $$("[data-add-shorts]").forEach((b) => b.addEventListener("click", () =>
+      run(() => adjustToday({ add_shorts: Number(b.dataset.addShorts) }), `Added ${b.dataset.addShorts} Shorts.`)));
+
+    $("#toggle-lock").addEventListener("click", () => {
+      const locked = !!data.today.screen.parent_lock;
+      run(() => adjustToday({ lock: !locked }), locked ? "Device unlocked." : "Device locked.");
+    });
+
+    $("#reset-today").addEventListener("click", () => {
+      if (!confirm("Reset today's screen time, Shorts and extra time for this device?")) return;
+      run(async () => {
+        await api(`/api/devices/${enc(device)}/reset-today`, { method: "POST", parent: true });
+        await load();
+      }, "Today has been reset.");
+    });
+
+    $("#settings-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = e.currentTarget.elements;
+      const theme_ids = $$("#set-themes input:checked").map((i) => i.value);
+      const body = {
+        label: f.label.value.trim(),
+        child_age: Number(f.child_age.value),
+        target_lang: f.target_lang.value.trim(),
+        timezone: f.timezone.value.trim(),
+        daily_minutes_limit: Number(f.daily_minutes_limit.value),
+        daily_shorts_limit: Number(f.daily_shorts_limit.value),
+        bedtime_start: f.bedtime_start.value,
+        bedtime_end: f.bedtime_end.value,
+        theme_ids,
+      };
+      run(async () => {
+        await api(`/api/devices/${enc(device)}`, { method: "PUT", parent: true, body });
+        await loadDevices();   // the device list shows names, so refresh it too
+        await load();
+      }, "Device settings saved.");
+    });
+
+    $("#theme-add").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = e.currentTarget.elements;
+      const body = {
+        name: f.name.value.trim(),
+        search_query: f.search_query.value.trim(),
+        rubric: f.rubric.value.trim(),
+        tags: f.tags.value.split(",").map((t) => t.trim()).filter(Boolean),
+        min_score: Number(f.min_score.value) || 8,
+        enabled: true,
+      };
+      const form = e.currentTarget;   // capture before the await: currentTarget is cleared after it
+      run(async () => {
+        await api("/api/themes", { method: "POST", parent: true, body });
+        form.reset();
+        await load();
+      }, "Theme added. Use Find new lessons to fill it.");
+    });
+
+    $$("#lesson-tabs button").forEach((b) => b.addEventListener("click", () => {
+      lessonFilter = b.dataset.filter;
+      renderLessons();
+    }));
+
+    $("#refresh-lessons").addEventListener("click", () => {
+      toast("Finding new lessons. This can take a minute.", 6000);
+      run(async () => {
+        const res = await api("/api/tune", { method: "POST", parent: true, body: { mode: "append", child_age: data.device.child_age } });
+        const count = Object.values(res.added || {}).reduce((a, b) => a + b, 0);
+        await load();
+        toast(`Added ${count} lesson(s).`, 5000);
+      });
+    });
+
+    $("#clear-history").addEventListener("click", () => {
+      if (!confirm("Clear this device's watch history?")) return;
+      run(async () => { await api(`/api/history/${enc(device)}`, { method: "DELETE", parent: true }); await load(); },
+        "History cleared.");
+    });
+
+    $("#clear-cast").addEventListener("click", () =>
+      run(async () => { await api(`/api/cast/${enc(device)}`, { method: "DELETE", parent: true }); await load(); },
+        "TV queue cleared."));
+
+    // Native-only buttons. They do nothing in a normal browser.
+    $("#manage-youtube").addEventListener("click", () => nativeCall("openYouTubeAppSettings"));
+    $("#kiosk-on").addEventListener("click", () => nativeCall("setKioskMode", true));
+    $("#kiosk-off").addEventListener("click", () => nativeCall("setKioskMode", false));
+    $("#cast-settings").addEventListener("click", () => nativeCall("openCastSettings"));
+  }
+
+  // Called by the Android app after a successful biometric prompt.
+  window.onNativeParentAuth = async (ok) => {
+    if (!ok) return;
+    if (store.pin) { await openPanel(); return; }
+    let stored = "";
+    try { stored = window.GrowPlayBridge.getParentPin() || ""; } catch (_) {}
+    if (!stored) return;   // nothing saved yet: the PIN form stays up
+    store.pin = stored;
+    try {
+      await api("/api/devices", { parent: true });
+      await openPanel();
+    } catch (_) {
+      store.pin = "";
+      nativeCall("clearParentPin");
+      $("#gate-msg").textContent = "Saved PIN is out of date. Enter the PIN again.";
+    }
+  };
+
+  async function init() {
+    bindEvents();
+    if (store.pin) {
+      try { await api("/api/devices", { parent: true }); await openPanel(); return; }
+      catch (err) { store.pin = ""; }
+    }
+    showGate();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

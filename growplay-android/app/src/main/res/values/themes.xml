@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 dark theme with GrowPlay's teal accent and tonal surfaces. -->
+    <style name="Theme.GrowPlay" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/growplay_bg</item>
+        <item name="android:statusBarColor">@color/growplay_bg</item>
+        <item name="android:navigationBarColor">@color/growplay_bg</item>
+        <item name="colorPrimary">@color/growplay_accent</item>
+        <item name="colorOnPrimary">@color/growplay_on_accent</item>
+        <item name="colorSecondaryContainer">@color/growplay_accent_container</item>
+        <item name="colorOnSecondaryContainer">@color/growplay_accent_light</item>
+        <item name="colorSurface">@color/growplay_surface</item>
+        <item name="colorAccent">@color/growplay_accent_light</item>
+    </style>
+</resources>

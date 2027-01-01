@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="growplay_bg">#0b1120</color>
+    <color name="growplay_surface">#121a2c</color>
+    <color name="growplay_accent">#0d9488</color>
+    <color name="growplay_accent_light">#2dd4bf</color>
+    <color name="growplay_accent_container">#1f3d3a</color>
+    <color name="growplay_on_accent">#ffffff</color>
+</resources>

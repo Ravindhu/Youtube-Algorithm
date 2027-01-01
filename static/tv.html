@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrowPlay TV</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1120; color: #e2e8f0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #screen { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #waiting { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; font-size: 22px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<iframe id="screen" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<div id="waiting">Waiting for GrowPlay. Cast a lesson from your phone.</div>
+<script>
+(() => {
+  "use strict";
+  const device = new URLSearchParams(location.search).get("device") || "";
+  const screen = document.getElementById("screen");
+  const waiting = document.getElementById("waiting");
+  let currentKey = null;
+
+  async function poll() {
+    if (!device) return;
+    try {
+      const res = await fetch(`/api/cast?device=${encodeURIComponent(device)}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!data.video_id) return;
+      const key = `${data.video_id}@${data.queued_at}`;
+      if (key === currentKey) return;
+      currentKey = key;
+      const start = Math.floor(Number(data.position_sec) || 0);
+      screen.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(data.video_id)}` +
+        `?autoplay=1&playsinline=1&rel=0&modestbranding=1&start=${start}`;
+      waiting.style.display = "none";
+    } catch (_) { /* try again on the next tick */ }
+  }
+
+  if (!device) waiting.textContent = "Open this page with ?device=<id> from the GrowPlay home screen.";
+  poll();
+  setInterval(poll, 5000);
+})();
+</script>
+</body>
+</html>

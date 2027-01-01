@@ -1,0 +1,1221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<title>GrowPlay</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<style>
+:root {
+  /* Tonal surfaces (Material 3 style) and GrowPlay teal accent. */
+  --bg: #0b1120;
+  --surface-1: #121a2c;
+  --surface-2: #1b2539;
+  --surface-3: #263349;
+  --outline: rgba(148, 163, 184, 0.16);
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #0d9488;
+  --accent-2: #2dd4bf;
+  --accent-container: rgba(13, 148, 136, 0.22);
+  --warn: #fdba74;
+  --danger: #b91c1c;
+  --header-h: 56px;
+  --nav-h: 64px;
+  --rail-w: 220px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+body { min-height: 100vh; padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
+button, input, textarea { font: inherit; }
+button { cursor: pointer; transition: background-color .2s var(--ease), transform .1s var(--ease); }
+button:active { transform: scale(0.97); }
+:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.hidden { display: none !important; }
+
+/* ---- Top app bar ---------------------------------------------------- */
+header { position: sticky; top: 0; z-index: 20; height: var(--header-h); display: flex; align-items: center;
+  gap: 10px; padding: 0 12px; background: rgba(11, 17, 32, 0.92); backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--outline); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; letter-spacing: .2px;
+  color: var(--accent-2); user-select: none; white-space: nowrap; cursor: pointer; padding: 4px 6px; border-radius: 10px; }
+.brand svg { width: 24px; height: 24px; }
+#search-form { flex: 1; display: flex; min-width: 0; max-width: 640px; margin: 0 auto; }
+#search-input { flex: 1; min-width: 0; background: var(--surface-2); border: 1px solid transparent;
+  color: var(--text); border-radius: var(--radius-pill); padding: 9px 16px; font-size: 14px; }
+#search-input::placeholder { color: var(--muted); }
+#search-input:focus { border-color: var(--accent); outline: none; background: var(--surface-3); }
+.btn { background: var(--surface-2); color: var(--text); border: 0; border-radius: var(--radius-pill);
+  padding: 8px 16px; font-size: 13px; font-weight: 500; }
+.btn:hover { background: var(--surface-3); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary:hover { background: #0f766e; }
+.btn.danger { background: var(--danger); color: #fff; }
+.btn.danger:hover { background: #991b1b; }
+
+#offline-banner { display: none; background: #7c2d12; color: #fed7aa; padding: 8px 14px; font-size: 13px; text-align: center; }
+#offline-banner.show { display: block; }
+#toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 12px); transform: translateX(-50%);
+  background: var(--surface-3); color: var(--text); padding: 12px 18px; border-radius: 12px; font-size: 14px;
+  max-width: min(92vw, 420px); box-shadow: 0 8px 24px rgba(0, 0, 0, .4); display: none; z-index: 60; }
+#toast.show { display: block; animation: rise .25s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ---- Filter chips (pill, selected state shows a tonal container) ---- */
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 12px 4px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: 0 0 auto; background: var(--surface-2); border: 1px solid var(--outline); color: var(--text);
+  border-radius: var(--radius-pill); padding: 7px 14px; font-size: 13px; }
+.chip:hover { background: var(--surface-3); }
+.chip.active { background: var(--accent-container); border-color: var(--accent); color: var(--accent-2); font-weight: 600; }
+.chip.active::before { content: "\2713\00a0"; }
+
+.notice { margin: 12px; padding: 14px 16px; color: var(--muted); font-size: 14px; background: var(--surface-1);
+  border: 1px dashed var(--outline); border-radius: var(--radius-card); }
+
+/* ---- Player --------------------------------------------------------- */
+#player-section { background: var(--bg); }
+#player-section.sticky { position: sticky; top: var(--header-h); z-index: 10; }
+.player-head { height: 24px; display: flex; align-items: center; justify-content: center; background: #000;
+  touch-action: pan-x; user-select: none; }
+.player-head::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: #334155; }
+.player-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.player-frame > #player, .player-frame > #player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.tap-zone { position: absolute; top: 0; bottom: 0; width: 14%; z-index: 2; background: transparent; }
+.tap-zone.left { left: 0; }
+.tap-zone.right { right: 0; }
+#now-title { padding: 12px 14px 0; font-weight: 600; font-size: 16px; line-height: 1.35; }
+#translated-caption { min-height: 46px; padding: 8px 14px; font-size: 16px; line-height: 1.45; color: var(--accent-2); }
+details.panel { margin: 0 12px 10px; background: var(--surface-1); border: 1px solid var(--outline);
+  border-radius: var(--radius-card); padding: 10px 14px; }
+details.panel summary { cursor: pointer; font-weight: 600; color: var(--accent-2); list-style: none; }
+details.panel summary::-webkit-details-marker { display: none; }
+details.panel summary::after { content: "+"; float: right; color: var(--muted); }
+details.panel[open] summary::after { content: "\2212"; }
+details.panel p, details.panel li { font-size: 14px; line-height: 1.5; }
+#comments-list { padding-left: 18px; margin: 10px 0 0; }
+#comments-list li { margin-bottom: 8px; }
+#comments-list .author { color: var(--muted); font-size: 12px; }
+
+/* ---- Video grid and cards ------------------------------------------ */
+.grid { display: grid; grid-template-columns: 1fr; gap: 16px 12px; padding: 8px 0 12px; }
+.card { cursor: pointer; }
+.thumb { position: relative; aspect-ratio: 16 / 9; background: var(--surface-1); overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s var(--ease); }
+.card:hover .thumb img { transform: scale(1.02); }
+.dur { position: absolute; right: 8px; bottom: 8px; background: rgba(0, 0, 0, 0.82); color: #fff;
+  font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; }
+.progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent-2); }
+.meta { display: flex; gap: 12px; padding: 10px 12px 0; }
+.avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; background: var(--surface-2); object-fit: cover; }
+.title { font-weight: 600; font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.sub { color: var(--muted); font-size: 12.5px; margin-top: 4px; line-height: 1.4; }
+.card .block { margin: 6px 12px 0; }
+.card .block .btn { padding: 5px 12px; font-size: 12px; }
+
+/* Loading placeholders (shown while the feed is fetched) */
+.skel .thumb, .skel .avatar, .skel-line { background: linear-gradient(90deg, var(--surface-1), var(--surface-3), var(--surface-1));
+  background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+.skel-line { height: 12px; border-radius: 6px; margin: 6px 0; width: 90%; }
+.skel-line.short { width: 55%; }
+.skel:hover .thumb img { transform: none; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ---- Bottom navigation (mobile) / side rail (wide screens) ----------- */
+nav.bottom { position: fixed; bottom: 0; left: 0; right: 0; height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom); display: flex; justify-content: space-around; align-items: center;
+  background: var(--surface-1); border-top: 1px solid var(--outline); z-index: 20; }
+nav.bottom button { flex: 1; height: 100%; background: none; border: 0; color: var(--muted); font-size: 12px;
+  font-weight: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+nav.bottom button::before { content: ""; width: 56px; height: 28px; border-radius: var(--radius-pill);
+  transition: background-color .2s var(--ease); }
+nav.bottom button.active { color: var(--text); }
+nav.bottom button.active::before { background: var(--accent-container); }
+nav.bottom button:hover { color: var(--text); }
+
+@media (min-width: 900px) {
+  :root { --header-h: 60px; }
+  nav.bottom { top: var(--header-h); bottom: 0; right: auto; width: var(--rail-w); height: auto; padding: 12px 10px;
+    flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;
+    background: var(--bg); border-top: 0; border-right: 1px solid var(--outline); }
+  nav.bottom button { flex: 0 0 auto; height: auto; flex-direction: row; justify-content: flex-start; gap: 0;
+    padding: 10px 16px; font-size: 14px; border-radius: var(--radius-pill); }
+  nav.bottom button::before { display: none; }
+  nav.bottom button.active { background: var(--accent-container); color: var(--accent-2); }
+  body { padding-bottom: 0; padding-left: var(--rail-w); }
+  #toast { bottom: 24px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px 16px; padding: 12px 16px 24px; }
+  .thumb { border-radius: var(--radius-card); }
+  .meta { padding: 12px 4px 0; }
+  .chips { padding: 14px 16px 4px; }
+  .notice { margin: 16px; }
+  .player-frame { border-radius: 0; max-height: 70vh; }
+  #player-section.sticky { top: var(--header-h); }
+  details.panel { margin: 0 16px 12px; }
+  #now-title, #translated-caption { padding-left: 16px; padding-right: 16px; }
+  #search-form { max-width: 560px; }
+  /* Header spans the top; the logo sits in the side rail's column. */
+  header { margin-left: calc(-1 * var(--rail-w)); padding-left: 12px; }
+  .brand { width: calc(var(--rail-w) - 24px); }
+}
+
+/* ---- Lock screen -------------------------------------------------------- */
+#lock { position: fixed; inset: 0; background: var(--bg); z-index: 100; display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
+#lock.show { display: flex; }
+#lock h2 { font-weight: 600; margin: 0; }
+
+/* ---- Parent sheet -------------------------------------------------------- */
+#parent { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.7); z-index: 90; display: flex;
+  align-items: center; justify-content: center; padding: 16px; }
+#parent .box { background: var(--surface-1); border: 1px solid var(--outline); border-radius: 20px; padding: 20px;
+  width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+#parent h2 { margin: 0 0 12px; font-size: 18px; color: var(--accent-2); }
+#parent input, #parent textarea, #parent select { width: 100%; background: var(--bg); color: var(--text);
+  border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+#parent input:focus, #parent textarea:focus { border-color: var(--accent); outline: none; }
+#parent .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+#parent .msg { color: var(--warn); font-size: 13px; min-height: 18px; margin-top: 8px; }
+#blocked-list { font-size: 13px; color: var(--muted); padding-left: 16px; }
+#parent .admin details { margin-top: 12px; border-top: 1px solid var(--outline); padding-top: 10px; }
+#parent .admin summary { cursor: pointer; font-weight: 600; color: var(--accent-2); margin-bottom: 8px; }
+#parent .stack { display: grid; gap: 4px; }
+#parent .inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: 0 12px 8px 0; }
+#parent .inline input[type=checkbox] { width: auto; margin: 0; }
+#parent .inline input[type=number] { width: 84px; margin: 0; }
+#parent .theme-row { border: 1px solid var(--outline); border-radius: 14px; padding: 12px; margin-bottom: 10px; background: var(--surface-2); }
+#parent .row-head { display: flex; justify-content: space-between; align-items: center; }
+#parent .theme-checks { display: flex; flex-wrap: wrap; margin-bottom: 8px; }
+#parent .admin .btn { margin-top: 4px; }
+
+/* Reduce motion for users who ask for it */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="offline-banner">You're offline. Retrying when the connection returns…</div>
+
+<header>
+  <div class="brand" id="brand" title="GrowPlay">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22V12M12 12C12 7 8 4 3 4c0 5 3 8 9 8Zm0 0c0-5 4-8 9-8-0 5-3 8-9 8Z"/></svg>
+    <span>GrowPlay</span>
+  </div>
+  <form id="search-form" role="search">
+    <input id="search-input" type="search" maxlength="80" enterkeyhint="search"
+      placeholder="Search a skill, story, or how something works" aria-label="Search lessons">
+  </form>
+  <button class="btn" id="cast-btn" type="button">Cast</button>
+</header>
+
+<main>
+  <section id="view-home">
+    <div id="player-section" class="hidden">
+      <div class="player-head" id="player-head" aria-label="Swipe up for full screen, down to exit"></div>
+      <div class="player-frame">
+        <div id="player"></div>
+        <div class="tap-zone left" id="zone-left" aria-hidden="true"></div>
+        <div class="tap-zone right" id="zone-right" aria-hidden="true"></div>
+      </div>
+      <div id="now-title"></div>
+      <div id="translated-caption" aria-live="polite"></div>
+      <details class="panel" id="ai-summary-card">
+        <summary>AI Summary</summary>
+        <p id="ai-summary-text">Preparing summary…</p>
+        <ul id="ai-summary-points"></ul>
+        <p id="ai-summary-question"></p>
+      </details>
+      <details class="panel" id="comments-panel">
+        <summary>Comments</summary>
+        <ul id="comments-list"></ul>
+      </details>
+    </div>
+    <div class="chips" id="theme-chips"></div>
+    <div class="chips hidden" id="tag-chips"></div>
+    <div id="feed-notice" class="notice hidden"></div>
+    <div id="feed" class="grid"></div>
+  </section>
+
+  <section id="view-shorts" class="hidden">
+    <div id="shorts-notice" class="notice hidden"></div>
+    <div id="shorts-grid" class="grid"></div>
+  </section>
+
+  <section id="view-history" class="hidden">
+    <div id="history-notice" class="notice hidden"></div>
+    <div id="history-grid" class="grid"></div>
+  </section>
+</main>
+
+<nav class="bottom" aria-label="Main">
+  <button type="button" data-view="home" class="active">Home</button>
+  <button type="button" data-view="shorts">Shorts</button>
+  <button type="button" data-view="history">History</button>
+</nav>
+
+<div id="lock" role="alertdialog" aria-live="assertive">
+  <h2>Time's up for today</h2>
+  <p id="lock-reason"></p>
+  <button class="btn" id="lock-unlock" type="button">Parent unlock</button>
+</div>
+
+<div id="parent" class="hidden" role="dialog" aria-modal="true" aria-labelledby="parent-title">
+  <div class="box">
+    <h2 id="parent-title">Parent panel</h2>
+    <form id="pin-form" class="hidden">
+      <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="Parent PIN">
+      <div class="row">
+        <button class="btn primary" type="submit">Unlock</button>
+        <button class="btn" type="button" data-close>Cancel</button>
+      </div>
+    </form>
+    <div id="parent-controls" class="hidden">
+      <div class="row">
+        <a class="btn" id="open-full-dashboard" href="/parent">Open full dashboard</a>
+        <button class="btn danger" id="block-current" type="button">Block this channel</button>
+        <button class="btn" id="parent-lock" type="button">Lock panel</button>
+        <button class="btn hidden" id="manage-youtube" type="button">Manage Official YouTube</button>
+        <button class="btn" id="refresh-lessons" type="button">Refresh lessons</button>
+        <button class="btn" type="button" data-close>Close</button>
+      </div>
+      <p class="sub">Blocked channels</p>
+      <ul id="blocked-list"></ul>
+
+      <div class="admin">
+        <details id="themes-admin" open>
+          <summary>Themes &amp; tags</summary>
+          <form id="theme-add" class="stack">
+            <p class="sub">Add a theme</p>
+            <input name="name" placeholder="Theme name, e.g. Math Foundations" required maxlength="60">
+            <input name="search_query" placeholder="Search words, e.g. maths for kids" required maxlength="120">
+            <textarea name="rubric" rows="2" required maxlength="600" placeholder="What makes a good lesson for this theme"></textarea>
+            <input name="tags" placeholder="Tags, comma-separated: Counting, Fractions" maxlength="300">
+            <label class="inline">Minimum score
+              <input name="min_score" type="number" min="1" max="10" value="8">
+            </label>
+            <button class="btn primary" type="submit">Add theme</button>
+          </form>
+          <div id="theme-list"></div>
+        </details>
+
+        <details id="device-admin" open>
+          <summary>Device settings</summary>
+          <form id="device-form" class="stack">
+            <input name="label" placeholder="Device label, e.g. Phone A" maxlength="60">
+            <label class="sub">Child age <input name="child_age" type="number" min="3" max="17"></label>
+            <label class="sub">Target language (en, ta, ...) <input name="target_lang" maxlength="12"></label>
+            <label class="sub">Timezone <input name="timezone" maxlength="64" list="tz-list"></label>
+            <datalist id="tz-list"><option value="Asia/Kolkata"><option value="UTC"><option value="Asia/Dubai"><option value="Europe/London"><option value="America/New_York"></datalist>
+            <label class="sub">Daily Shorts limit <input name="daily_shorts_limit" type="number" min="0" max="50"></label>
+            <label class="sub">Daily minutes limit <input name="daily_minutes_limit" type="number" min="0" max="600"></label>
+            <label class="sub">Bedtime starts <input name="bedtime_start" type="time"></label>
+            <label class="sub">Bedtime ends <input name="bedtime_end" type="time"></label>
+            <p class="sub">Active themes on this device</p>
+            <div id="device-themes" class="theme-checks"></div>
+            <button class="btn primary" type="submit">Save device settings</button>
+          </form>
+        </details>
+
+        <div class="msg" id="admin-msg"></div>
+      </div>
+    </div>
+    <div class="msg" id="parent-msg"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (sel) => document.querySelector(sel);
+  const params = new URLSearchParams(location.search);
+
+  // ---- helpers -----------------------------------------------------------
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const enc = encodeURIComponent;
+  const compact = new Intl.NumberFormat(undefined, { notation: "compact" });
+
+  function resolveDevice() {
+    let id = params.get("device") || localStorage.getItem("growplay-device");
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : `dev-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    }
+    localStorage.setItem("growplay-device", id);
+    return id;
+  }
+  const DEVICE = resolveDevice();
+  // The Android app passes its phone model as &label=. The server uses it only when it first creates the device.
+  function deviceApiPath() {
+    const label = params.get("label");
+    return `/api/devices/${enc(DEVICE)}` + (label ? `?label=${enc(label.slice(0, 120))}` : "");
+  }
+
+  // The Android app injects window.GrowPlayBridge. The web page works without it.
+  const NATIVE = !!window.GrowPlayBridge;
+  function nativeCall(method, ...args) {
+    try {
+      if (NATIVE && typeof window.GrowPlayBridge[method] === "function") window.GrowPlayBridge[method](...args);
+    } catch (_) { /* bridge not ready */ }
+  }
+
+  async function api(path, opts = {}) {
+    const headers = Object.assign({}, opts.headers || {});
+    let body;
+    if (opts.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(opts.body);
+    }
+    if (opts.parent) {
+      const pin = sessionStorage.getItem("growplay-pin");
+      if (pin) headers["X-Parent-Pin"] = pin;
+    }
+    const method = opts.method || (body !== undefined ? "POST" : "GET");
+    const res = await fetch(path, { method, headers, body });
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* empty body */ }
+    if (!res.ok) {
+      let detail = data && data.detail;
+      if (Array.isArray(detail)) detail = detail.map((d) => d.msg || JSON.stringify(d)).join("; ");
+      const err = new Error(detail || res.statusText || "Request failed");
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function toast(message, ms = 3500) {
+    const el = $("#toast") || Object.assign(document.body.appendChild(document.createElement("div")), { id: "toast" });
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), ms);
+  }
+
+  function showNotice(id, message) {
+    const el = $(id);
+    el.textContent = message || "";
+    el.classList.toggle("hidden", !message);
+  }
+
+  // ---- state -------------------------------------------------------------
+  const state = {
+    lang: "en",
+    themeId: "All",
+    tag: "All",
+    known: new Map(),       // video_id -> card
+    queue: [],              // ordered video ids for auto-advance
+    current: null,          // card currently loaded
+    player: null,
+    playerReady: false,
+    pendingLoad: null,
+    ytReady: false,
+    pendingPlay: null,
+    cues: [],
+    lastCaption: "",
+    cueTimer: null,
+    saveTimer: null,
+    wakeLock: null,
+    shortCounted: new Set(),
+    lastNotice: "",
+  };
+
+  // ---- YouTube IFrame API ------------------------------------------------
+  function loadYouTubeAPI() {
+    if (window.YT && window.YT.Player) { onYTReady(); return; }
+    window.onYouTubeIframeAPIReady = onYTReady;
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => toast("Player could not load. Check your connection.");
+    document.head.appendChild(s);
+  }
+
+  function onYTReady() {
+    state.ytReady = true;
+    if (state.pendingPlay) { const id = state.pendingPlay; state.pendingPlay = null; playVideo(id); }
+  }
+
+  function createPlayer(videoId, startSeconds) {
+    state.player = new YT.Player("player", {
+      host: "https://www.youtube-nocookie.com",
+      videoId,
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1, autoplay: 1, start: startSeconds },
+      events: {
+        onReady: () => {
+          state.playerReady = true;
+          if (state.pendingLoad) { const p = state.pendingLoad; state.pendingLoad = null; state.player.loadVideoById(p); }
+        },
+        onStateChange: onPlayerState,
+      },
+    });
+  }
+
+  function playVideo(videoId, card) {
+    if (!state.ytReady) { state.pendingPlay = videoId; return; }
+    const known = card || state.known.get(videoId) || { video_id: videoId, title: "" };
+    state.current = known;
+    const resume = Number(known.resume_position_sec) || 0;
+    const duration = Number(known.duration_sec) || 0;
+    const start = resume >= 5 && duration - resume >= 10 ? Math.floor(resume) : 0;
+
+    $("#player-section").classList.remove("hidden");
+    $("#player-section").classList.add("sticky");
+    $("#now-title").textContent = known.translated_title || known.title || "";
+    resetLessonPanels();
+
+    if (!state.player) {
+      createPlayer(videoId, start);
+    } else if (state.playerReady) {
+      state.player.loadVideoById({ videoId, startSeconds: start });
+    } else {
+      state.pendingLoad = { videoId, startSeconds: start };
+    }
+
+    state.queue = state.queue.includes(videoId) ? state.queue : [videoId];
+    startTimers();
+    loadLesson(videoId);
+    api(`/api/videos/${enc(videoId)}/comments?device=${enc(DEVICE)}`)
+      .then((d) => renderComments(d.comments))
+      .catch(() => renderComments([]));
+  }
+
+  function resetLessonPanels() {
+    state.cues = [];
+    state.lastCaption = "";
+    $("#translated-caption").textContent = "";
+    $("#ai-summary-text").textContent = "Preparing summary…";
+    $("#ai-summary-points").innerHTML = "";
+    $("#ai-summary-question").textContent = "";
+    $("#comments-list").innerHTML = "";
+  }
+
+  async function loadLesson(videoId) {
+    try {
+      const data = await api(`/api/videos/${enc(videoId)}/captions?device=${enc(DEVICE)}`);
+      if (!state.current || state.current.video_id !== videoId) return;
+      $("#now-title").textContent = data.translated_title || state.current.title || "";
+      $("#ai-summary-text").textContent = data.kid_summary || "";
+      $("#ai-summary-points").innerHTML = (data.key_points || []).map((p) => `<li>${esc(p)}</li>`).join("");
+      $("#ai-summary-question").textContent = data.try_question ? `Try this: ${data.try_question}` : "";
+      state.cues = Array.isArray(data.cues) ? data.cues : [];
+    } catch (err) {
+      if (state.current && state.current.video_id === videoId) {
+        $("#ai-summary-text").textContent = "A summary is not available for this lesson yet.";
+      }
+    }
+  }
+
+  function renderComments(list) {
+    $("#comments-list").innerHTML = (list || []).map((c) =>
+      `<li><span class="author">${esc(c.author)}</span><br>${esc(c.text)}</li>`).join("")
+      || "<li>No comments to show.</li>";
+  }
+
+  function onPlayerState(event) {
+    const S = YT.PlayerState;
+    nativeCall("setPlaybackActive", event.data === S.PLAYING);
+    if (event.data === S.PLAYING) {
+      acquireWake();
+      countShort();
+    } else if (event.data === S.PAUSED) {
+      releaseWake();
+      saveHistory();
+    } else if (event.data === S.ENDED) {
+      releaseWake();
+      saveHistory();
+      playNext();
+    }
+  }
+
+  function playNext() {
+    if (!state.current) return;
+    const idx = state.queue.indexOf(state.current.video_id);
+    const next = idx >= 0 ? state.queue[idx + 1] : undefined;
+    if (next) playVideo(next);
+  }
+
+  function countShort() {
+    const card = state.current;
+    if (!card || !card.is_short || state.shortCounted.has(card.video_id)) return;
+    state.shortCounted.add(card.video_id);
+    api("/api/shorts/watched", { method: "POST", body: { device: DEVICE, video_id: card.video_id } })
+      .then((d) => {
+        if (d.remaining <= 0) {
+          state.player && state.player.stopVideo();
+          toast("Daily Shorts limit reached. Pick a full lesson from Home.", 5000);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function seekBy(seconds) {
+    if (!state.playerReady) return;
+    const t = state.player.getCurrentTime() || 0;
+    state.player.seekTo(Math.max(0, t + seconds), true);
+  }
+
+  function bindDoubleTap(el, seconds) {
+    let last = 0;
+    const handle = () => {
+      const now = Date.now();
+      if (now - last < 350) { seekBy(seconds); last = 0; } else { last = now; }
+    };
+    el.addEventListener("click", handle);
+    el.addEventListener("touchend", (e) => { e.preventDefault(); handle(); }, { passive: false });
+  }
+
+  function startTimers() {
+    clearInterval(state.cueTimer);
+    clearInterval(state.saveTimer);
+    state.cueTimer = setInterval(syncCaption, 300);
+    state.saveTimer = setInterval(saveHistory, 10000);
+  }
+
+  function syncCaption() {
+    if (!state.playerReady || !state.cues.length) return;
+    const t = state.player.getCurrentTime ? state.player.getCurrentTime() : 0;
+    const cue = state.cues.find((c) => t >= c.start && t < c.end);
+    const text = cue ? cue.text : "";
+    if (text !== state.lastCaption) {
+      state.lastCaption = text;
+      $("#translated-caption").textContent = text;
+    }
+  }
+
+  function saveHistory() {
+    if (!state.playerReady || !state.current) return;
+    const position = state.player.getCurrentTime ? state.player.getCurrentTime() : 0;
+    const duration = state.player.getDuration ? state.player.getDuration() : 0;
+    if (!duration) return;
+    api("/api/history", {
+      method: "POST",
+      body: { device: DEVICE, video_id: state.current.video_id, position_sec: position, duration_sec: duration },
+    }).catch(() => {});
+  }
+
+  // Keep the screen awake during playback where the browser supports it (HTTPS only).
+  async function acquireWake() {
+    try {
+      if (navigator.wakeLock && !state.wakeLock) {
+        state.wakeLock = await navigator.wakeLock.request("screen");
+      }
+    } catch (_) { /* not allowed right now */ }
+  }
+  function releaseWake() {
+    if (state.wakeLock) {
+      state.wakeLock.release().catch(() => {});
+      state.wakeLock = null;
+    }
+  }
+
+  // ---- Feed, chips, cards ----------------------------------------------
+  function viewsText(n) {
+    return n ? `${compact.format(n)} views` : "";
+  }
+
+  function cardHTML(card, opts = {}) {
+    const title = card.translated_title || card.title;
+    const progress = card.duration_sec && card.resume_position_sec
+      ? Math.min(100, (card.resume_position_sec / card.duration_sec) * 100) : 0;
+    const blockBtn = opts.block && sessionStorage.getItem("growplay-pin")
+      ? `<button class="btn block" data-block="${esc(card.channel_id)}" type="button">Block channel</button>` : "";
+    return `
+      <article class="card" data-id="${esc(card.video_id)}">
+        <div class="thumb">
+          <img loading="lazy" alt="" src="${esc(card.thumbnail_url)}">
+          <span class="dur">${esc(card.duration)}</span>
+          ${progress ? `<div class="progress" style="width:${progress.toFixed(1)}%"></div>` : ""}
+        </div>
+        <div class="meta">
+          <img class="avatar" alt="" src="${esc(card.channel_avatar_url)}" loading="lazy">
+          <div style="min-width:0">
+            <div class="title">${esc(title)}</div>
+            <div class="sub">${esc(card.channel)}${card.tag ? " · " + esc(card.tag) : ""}${viewsText(card.view_count) ? " · " + esc(viewsText(card.view_count)) : ""}</div>
+          </div>
+        </div>
+        ${blockBtn ? `<div class="block">${blockBtn}</div>` : ""}
+      </article>`;
+  }
+
+  function renderGrid(container, cards, opts) {
+    cards.forEach((c) => state.known.set(c.video_id, c));
+    container.innerHTML = cards.map((c) => cardHTML(c, opts)).join("");
+  }
+
+  function bindGrid(container, onPick) {
+    container.addEventListener("click", (e) => {
+      const block = e.target.closest("[data-block]");
+      if (block) { e.stopPropagation(); blockChannel(block.dataset.block); return; }
+      const card = e.target.closest(".card");
+      if (card) onPick(card.dataset.id);
+    });
+  }
+
+  async function loadThemes() {
+    const data = await api(`/api/themes?device=${enc(DEVICE)}`);
+    const chips = $("#theme-chips");
+    const themes = data.themes || [];
+    chips.innerHTML = [{ id: "All", name: "All" }, ...themes]
+      .map((t) => `<button class="chip" type="button" data-theme="${esc(t.id)}">${esc(t.name)}</button>`).join("");
+    state.themes = themes;
+    markChips();
+  }
+
+  function markChips() {
+    document.querySelectorAll("#theme-chips .chip").forEach((b) =>
+      b.classList.toggle("active", b.dataset.theme === state.themeId));
+    const theme = (state.themes || []).find((t) => t.id === state.themeId);
+    const tagChips = $("#tag-chips");
+    const tags = theme ? theme.tags : [];
+    if (!tags.length) { tagChips.classList.add("hidden"); tagChips.innerHTML = ""; state.tag = "All"; return; }
+    tagChips.classList.remove("hidden");
+    tagChips.innerHTML = ["All", ...tags]
+      .map((t) => `<button class="chip${state.tag === t ? " active" : ""}" type="button" data-tag="${esc(t)}">${esc(t)}</button>`)
+      .join("");
+  }
+
+  // Placeholder cards while a list loads, so the page never looks empty.
+  function showSkeletons(container, count = 6) {
+    container.innerHTML = Array.from({ length: count }, () =>
+      `<div class="card skel" aria-hidden="true"><div class="thumb"></div>
+        <div class="meta"><div class="avatar"></div><div style="flex:1"><div class="skel-line"></div><div class="skel-line short"></div></div></div></div>`
+    ).join("");
+  }
+
+  async function loadFeed() {
+    showSkeletons($("#feed"));
+    const q = new URLSearchParams({ device: DEVICE, theme_id: state.themeId, tag: state.tag });
+    const data = await api(`/api/videos?${q}`);
+    const cards = data.videos || [];
+    renderGrid($("#feed"), cards, { block: true });
+    state.queue = cards.map((c) => c.video_id);
+    showNotice("#feed-notice", cards.length ? "" :
+      "Nothing is approved here yet. A parent can add themes or tune this device.");
+  }
+
+  // ---- Search ------------------------------------------------------------
+  async function runSearch(text) {
+    const q = text.trim();
+    if (!q) return;
+    try {
+      const data = await api(`/api/search?device=${enc(DEVICE)}&q=${enc(q)}`);
+      const cards = data.videos || [];
+      showView("home");
+      renderGrid($("#feed"), cards, { block: true });
+      state.queue = cards.map((c) => c.video_id);
+      showNotice("#feed-notice", data.allowed ? (data.message || (cards.length ? "" : "No lessons found.")) : data.message);
+    } catch (err) {
+      toast("Search is unavailable right now.");
+    }
+  }
+
+  // ---- Views -------------------------------------------------------------
+  function showView(name) {
+    ["home", "shorts", "history"].forEach((v) =>
+      $(`#view-${v}`).classList.toggle("hidden", v !== name));
+    document.querySelectorAll("nav.bottom button").forEach((b) =>
+      b.classList.toggle("active", b.dataset.view === name));
+    window.scrollTo({ top: 0 });
+  }
+
+  async function loadShorts() {
+    const data = await api(`/api/shorts?device=${enc(DEVICE)}`);
+    const cards = data.videos || [];
+    renderGrid($("#shorts-grid"), cards, { block: true });
+    state.queue = cards.map((c) => c.video_id);
+    showNotice("#shorts-notice", data.locked ? data.message :
+      (cards.length ? `${data.remaining} Shorts left today.` : "No Shorts approved yet."));
+  }
+
+  async function loadHistory() {
+    const data = await api(`/api/history?device=${enc(DEVICE)}`);
+    const cards = data.videos || [];
+    renderGrid($("#history-grid"), cards, {});
+    state.queue = cards.map((c) => c.video_id);
+    showNotice("#history-notice", cards.length ? "" : "Lessons you watch will appear here.");
+  }
+
+  // ---- Screen time -------------------------------------------------------
+  function applyLock(status) {
+    const locked = !!status.locked;
+    $("#lock").classList.toggle("show", locked);
+    $("#lock-reason").textContent = status.reason === "bedtime"
+      ? "It's bedtime. See you tomorrow!"
+      : "You've used today's screen time. See you tomorrow!";
+    if (locked && state.player && state.playerReady) state.player.pauseVideo();
+  }
+
+  // In the Android app the native side owns screen time, so the page must not count twice.
+  async function checkScreenTime() {
+    if (NATIVE) return;
+    try { applyLock(await api(`/api/screen-time?device=${enc(DEVICE)}`)); } catch (_) {}
+  }
+
+  async function tickScreenTime() {
+    if (NATIVE || document.hidden) return;
+    try {
+      applyLock(await api("/api/screen-time", { method: "POST", body: { device: DEVICE, delta_minutes: 1 } }));
+    } catch (_) {}
+  }
+
+  // ---- Shared link -------------------------------------------------------
+  async function openSharedLink(videoId) {
+    try {
+      const data = await api(`/api/check-video?device=${enc(DEVICE)}&video_id=${enc(videoId)}`);
+      if (data.allowed && data.video) {
+        state.known.set(data.video.video_id, data.video);
+        playVideo(data.video.video_id, data.video);
+      } else {
+        toast(data.message || "This link doesn't match your learning themes yet.", 5000);
+      }
+    } catch (_) {
+      toast("This link could not be checked right now.");
+    }
+  }
+
+  // ---- Cast --------------------------------------------------------------
+  async function castCurrent() {
+    if (!state.current) { toast("Open a lesson first, then cast it."); return; }
+    const position = state.playerReady ? state.player.getCurrentTime() : 0;
+    try {
+      const data = await api("/api/cast", {
+        method: "POST",
+        body: { device: DEVICE, video_id: state.current.video_id, position_sec: position || 0 },
+      });
+      toast(`Queued. On your TV, open ${location.origin}${data.tv_url}`, 7000);
+    } catch (_) {
+      toast("Cast is unavailable for this lesson.");
+    }
+  }
+
+  // ---- Parent panel ------------------------------------------------------
+  function openParent() {
+    $("#parent").classList.remove("hidden");
+    $("#parent-msg").textContent = "";
+    const unlocked = !!sessionStorage.getItem("growplay-pin");
+    $("#pin-form").classList.toggle("hidden", unlocked);
+    $("#parent-controls").classList.toggle("hidden", !unlocked);
+    if (unlocked) refreshBlocked();
+    else setTimeout(() => $("#pin-input").focus(), 50);
+  }
+
+  function showParentControls() {
+    $("#pin-form").classList.add("hidden");
+    $("#parent-controls").classList.remove("hidden");
+    $("#parent-msg").textContent = "";
+    refreshBlocked();
+    loadAdmin();
+  }
+
+  // ---- Parent admin: themes, tags, device settings -----------------------
+  function adminMsg(text) { $("#admin-msg").textContent = text || ""; }
+
+  function adminError(err) {
+    if (err.status === 401 || err.status === 429) { lockParent(err.message); return; }
+    adminMsg(err.message || "Something went wrong. Try again.");
+  }
+
+  function parseTags(text) {
+    const seen = new Set();
+    return String(text || "").split(",").map((t) => t.trim()).filter((t) => {
+      if (!t || seen.has(t.toLowerCase())) return false;
+      seen.add(t.toLowerCase());
+      return true;
+    }).slice(0, 12);
+  }
+
+  async function loadAdmin() {
+    try {
+      await Promise.all([loadThemeAdmin(), loadDeviceForm()]);
+      adminMsg("");
+    } catch (err) { adminError(err); }
+  }
+
+  function themeRowHTML(t) {
+    return `
+      <div class="theme-row" data-id="${esc(t.id)}">
+        <div class="row-head">
+          <strong>${esc(t.name)}</strong>
+          <label class="inline"><input type="checkbox" class="t-enabled" ${t.enabled ? "checked" : ""}> enabled</label>
+        </div>
+        <input class="t-name" value="${esc(t.name)}" maxlength="60" aria-label="Theme name">
+        <input class="t-query" value="${esc(t.search_query)}" maxlength="120" aria-label="Search words">
+        <textarea class="t-rubric" rows="2" maxlength="600" aria-label="Rubric">${esc(t.rubric)}</textarea>
+        <input class="t-tags" value="${esc(t.tags.join(", "))}" maxlength="300" aria-label="Tags, comma-separated">
+        <label class="inline">Minimum score
+          <input class="t-min" type="number" min="1" max="10" value="${esc(t.min_score)}">
+        </label>
+        <div class="row">
+          <button class="btn primary" data-save type="button">Save theme</button>
+          <button class="btn danger" data-del type="button">Delete</button>
+        </div>
+      </div>`;
+  }
+
+  async function loadThemeAdmin() {
+    const data = await api("/api/themes");
+    const themes = data.themes || [];
+    $("#theme-list").innerHTML = themes.map(themeRowHTML).join("") || '<p class="sub">No themes yet.</p>';
+  }
+
+  async function loadDeviceForm() {
+    const [dev, data] = await Promise.all([api(deviceApiPath()), api("/api/themes")]);
+    const f = $("#device-form");
+    const set = (name, value) => { f.elements.namedItem(name).value = value ?? ""; };
+    set("label", dev.label);
+    set("child_age", dev.child_age);
+    set("target_lang", dev.target_lang);
+    set("timezone", dev.timezone);
+    set("daily_shorts_limit", dev.daily_shorts_limit);
+    set("daily_minutes_limit", dev.daily_minutes_limit);
+    set("bedtime_start", dev.bedtime_start);
+    set("bedtime_end", dev.bedtime_end);
+    renderThemeChecks(data.themes || [], new Set(dev.theme_ids));
+  }
+
+  // Checkbox list of themes for the device form. `selected` is a Set of theme ids.
+  function renderThemeChecks(themes, selected) {
+    $("#device-themes").innerHTML = themes.map((t) =>
+      `<label class="inline"><input type="checkbox" name="theme" value="${esc(t.id)}" ${selected.has(t.id) ? "checked" : ""}> ${esc(t.name)}</label>`
+    ).join("") || '<p class="sub">Add a theme first.</p>';
+  }
+
+  // Re-read the theme list but keep whatever the parent has ticked so far.
+  async function refreshDeviceThemeChecks() {
+    const data = await api("/api/themes");
+    const ticked = new Set(Array.from(document.querySelectorAll("#device-themes input[name=theme]:checked")).map((c) => c.value));
+    renderThemeChecks(data.themes || [], ticked);
+  }
+
+  async function addTheme(form) {
+    const f = new FormData(form);
+    const body = {
+      name: String(f.get("name") || "").trim(),
+      search_query: String(f.get("search_query") || "").trim(),
+      rubric: String(f.get("rubric") || "").trim(),
+      tags: parseTags(f.get("tags")),
+      min_score: Number(f.get("min_score") || 8),
+      enabled: true,
+    };
+    await api("/api/themes", { method: "POST", parent: true, body });
+    form.reset();
+    form.elements.namedItem("min_score").value = 8;
+    adminMsg("Theme added.");
+    await loadThemeAdmin();
+    await refreshDeviceThemeChecks();
+    await loadThemesForFeed();
+  }
+
+  async function saveTheme(row) {
+    const id = row.dataset.id;
+    const body = {
+      name: row.querySelector(".t-name").value.trim(),
+      search_query: row.querySelector(".t-query").value.trim(),
+      rubric: row.querySelector(".t-rubric").value.trim(),
+      tags: parseTags(row.querySelector(".t-tags").value),
+      min_score: Number(row.querySelector(".t-min").value),
+      enabled: row.querySelector(".t-enabled").checked,
+    };
+    await api(`/api/themes/${enc(id)}`, { method: "PATCH", parent: true, body });
+    adminMsg("Theme saved.");
+    await loadThemeAdmin();
+    await loadThemesForFeed();
+  }
+
+  async function deleteTheme(row) {
+    const name = row.querySelector(".t-name").value;
+    if (!confirm(`Delete "${name}"? Its approved lessons will be removed too.`)) return;
+    await api(`/api/themes/${enc(row.dataset.id)}`, { method: "DELETE", parent: true });
+    adminMsg("Theme deleted.");
+    await loadThemeAdmin();
+    await refreshDeviceThemeChecks();
+    await loadThemesForFeed();
+  }
+
+  async function saveDevice(form) {
+    const f = new FormData(form);
+    const body = {
+      label: String(f.get("label") || "").trim(),
+      child_age: Number(f.get("child_age")),
+      target_lang: String(f.get("target_lang") || "").trim(),
+      timezone: String(f.get("timezone") || "").trim(),
+      daily_shorts_limit: Number(f.get("daily_shorts_limit")),
+      daily_minutes_limit: Number(f.get("daily_minutes_limit")),
+      bedtime_start: String(f.get("bedtime_start") || ""),
+      bedtime_end: String(f.get("bedtime_end") || ""),
+      theme_ids: Array.from(form.querySelectorAll("input[name=theme]:checked")).map((c) => c.value),
+    };
+    const dev = await api(`/api/devices/${enc(DEVICE)}/themes`, { method: "PUT", parent: true, body });
+    state.lang = dev.target_lang || "en";
+    adminMsg("Device settings saved.");
+    await loadThemesForFeed();
+    await loadFeed();
+    checkScreenTime();   // refresh the daily limits and bedtime status
+  }
+
+  // Refresh the theme chips and tag chips after a change.
+  async function loadThemesForFeed() {
+    if (state.themeId !== "All") {
+      // Drop a selection that no longer exists or is no longer assigned.
+      const exists = await api(`/api/themes?device=${enc(DEVICE)}`);
+      if (!(exists.themes || []).some((t) => t.id === state.themeId)) { state.themeId = "All"; state.tag = "All"; }
+    }
+    await loadThemes();
+  }
+
+  function closeParent() { $("#parent").classList.add("hidden"); $("#pin-input").value = ""; }
+
+  async function refreshBlocked() {
+    try {
+      const data = await api("/api/blocklist", { parent: true });
+      $("#blocked-list").innerHTML = (data.blocked || []).map((b) =>
+        `<li>${esc(b.channel_id)} <button class="btn" type="button" data-unblock="${esc(b.channel_id)}">Unblock</button></li>`
+      ).join("") || "<li>None</li>";
+    } catch (err) {
+      lockParent(err.status === 429 ? "Too many attempts. Try again in 15 minutes." : "Your PIN was not accepted.");
+    }
+  }
+
+  function lockParent(message) {
+    sessionStorage.removeItem("growplay-pin");
+    $("#pin-form").classList.remove("hidden");
+    $("#parent-controls").classList.add("hidden");
+    $("#parent-msg").textContent = message || "";
+  }
+
+  async function blockChannel(channelId) {
+    if (!channelId) return;
+    if (!sessionStorage.getItem("growplay-pin")) { openParent(); return; }
+    try {
+      await api("/api/blocklist", { method: "POST", parent: true, body: { channel_id: channelId, reason: "Blocked by parent" } });
+      toast("Channel blocked on all devices.");
+      if (state.current && state.current.channel_id === channelId) {
+        state.player && state.playerReady && state.player.stopVideo();
+        state.current = null;
+      }
+      await loadFeed();
+      refreshBlocked();
+    } catch (err) {
+      if (err.status === 401 || err.status === 429) lockParent(err.message);
+      else toast("Could not block this channel.");
+    }
+  }
+
+  // ---- Wiring ------------------------------------------------------------
+  function bindEvents() {
+    $("#brand").addEventListener("click", (() => {
+      let taps = [];
+      return () => {
+        const now = Date.now();
+        taps = taps.filter((t) => now - t < 2000);
+        taps.push(now);
+        if (taps.length >= 5) {
+          taps = [];
+          if (NATIVE) nativeCall("requestParentAuth");   // biometric / screen-lock prompt
+          else openParent();
+        }
+      };
+    })());
+
+    $("#open-full-dashboard").href = `/parent?device=${encodeURIComponent(DEVICE)}`;
+  $("#manage-youtube").addEventListener("click", () => nativeCall("openYouTubeAppSettings"));
+
+    // Swipe up on the header bar: full-screen landscape. Swipe down: exit.
+    const head = $("#player-head");
+    let startY = null;
+    head.addEventListener("touchstart", (e) => { startY = e.touches[0].clientY; }, { passive: true });
+    head.addEventListener("touchend", (e) => {
+      if (startY === null) return;
+      const dy = e.changedTouches[0].clientY - startY;
+      startY = null;
+      if (dy < -40) enterFullScreen();
+      else if (dy > 40) exitFullScreen();
+    }, { passive: true });
+
+    $("#search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runSearch($("#search-input").value);
+    });
+    $("#cast-btn").addEventListener("click", castCurrent);
+
+    $("#theme-chips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-theme]");
+      if (!b) return;
+      state.themeId = b.dataset.theme;
+      state.tag = "All";
+      markChips();
+      loadFeed().catch(() => toast("Could not load lessons."));
+    });
+    $("#tag-chips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tag]");
+      if (!b) return;
+      state.tag = b.dataset.tag;
+      markChips();
+      loadFeed().catch(() => toast("Could not load lessons."));
+    });
+
+    bindGrid($("#feed"), (id) => playVideo(id));
+    bindGrid($("#shorts-grid"), (id) => { showView("home"); playVideo(id); });
+    bindGrid($("#history-grid"), (id) => { showView("home"); playVideo(id); });
+
+    document.querySelectorAll("nav.bottom button").forEach((b) => b.addEventListener("click", () => {
+      const view = b.dataset.view;
+      showView(view);
+      const load = view === "shorts" ? loadShorts : view === "history" ? loadHistory : null;
+      if (load) load().catch(() => toast("Could not load this list."));
+    }));
+
+    $("#lock-unlock").addEventListener("click", openParent);
+
+    $("#pin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pin = $("#pin-input").value;
+      sessionStorage.setItem("growplay-pin", pin);
+      try {
+        await api("/api/blocklist", { parent: true });
+        $("#pin-input").value = "";
+        if (NATIVE) nativeCall("saveParentPin", pin);   // remembered for biometric unlock
+        showParentControls();
+      } catch (err) {
+        sessionStorage.removeItem("growplay-pin");
+        $("#parent-msg").textContent = err.status === 429
+          ? "Too many attempts. Try again in 15 minutes." : "That PIN was not accepted.";
+      }
+    });
+
+    $("#refresh-lessons").addEventListener("click", async () => {
+      toast("Refreshing lessons. This can take a minute.", 6000);
+      try {
+        const data = await api("/api/tune", { method: "POST", parent: true, body: { mode: "append", child_age: 8 } });
+        const count = Object.values(data.added || {}).reduce((a, b) => a + b, 0);
+        toast(`Added ${count} lesson(s).${(data.reused || []).length ? " Some results were reused." : ""}`, 5000);
+        loadFeed();
+      } catch (err) {
+        if (err.status === 401 || err.status === 429) lockParent(err.message);
+        else toast("Refresh failed. Try again later.");
+      }
+    });
+
+    $("#theme-add").addEventListener("submit", (e) => {
+      e.preventDefault();
+      addTheme(e.currentTarget).catch(adminError);
+    });
+    $("#theme-list").addEventListener("click", (e) => {
+      const row = e.target.closest(".theme-row");
+      if (!row) return;
+      if (e.target.closest("[data-save]")) saveTheme(row).catch(adminError);
+      if (e.target.closest("[data-del]")) deleteTheme(row).catch(adminError);
+    });
+    $("#device-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveDevice(e.currentTarget).catch(adminError);
+    });
+
+    $("#block-current").addEventListener("click", () => blockChannel(state.current && state.current.channel_id));
+    $("#parent-lock").addEventListener("click", () => lockParent(""));
+    $("#blocked-list").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-unblock]");
+      if (!b) return;
+      try {
+        await api(`/api/blocklist/${enc(b.dataset.unblock)}`, { method: "DELETE", parent: true });
+        refreshBlocked();
+        loadFeed();
+      } catch (_) { toast("Could not unblock."); }
+    });
+    document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeParent));
+
+    bindDoubleTap($("#zone-left"), -10);
+    bindDoubleTap($("#zone-right"), 10);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) saveHistory();
+    });
+
+    const banner = $("#offline-banner");
+    const setOnline = () => banner.classList.toggle("show", !navigator.onLine);
+    window.addEventListener("online", () => { setOnline(); loadFeed().catch(() => {}); });
+    window.addEventListener("offline", setOnline);
+    setOnline();
+  }
+
+  // ---- Full screen (landscape) -------------------------------------------
+  async function enterFullScreen() {
+    const frame = document.querySelector(".player-frame");
+    try {
+      if (frame.requestFullscreen) await frame.requestFullscreen();
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+    } catch (_) { /* browser refused; the player's own fullscreen button still works */ }
+  }
+
+  async function exitFullScreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+    } catch (_) {}
+  }
+
+  // ---- Native (Android app) hooks -----------------------------------------
+  window.__growPause = () => { if (state.playerReady) state.player.pauseVideo(); };
+  window.onNativeParentAuth = async (ok) => {
+    if (!ok) return;
+    $("#manage-youtube").classList.remove("hidden");
+    openParent();
+    if (sessionStorage.getItem("growplay-pin")) { showParentControls(); return; }
+
+    let stored = "";
+    try { stored = window.GrowPlayBridge.getParentPin() || ""; } catch (_) {}
+    if (!stored) return;   // nothing saved yet: the PIN form stays up
+
+    sessionStorage.setItem("growplay-pin", stored);
+    try {
+      await api("/api/blocklist", { parent: true });
+      showParentControls();
+      toast("Parent panel unlocked.");
+    } catch (_) {
+      // Stored PIN no longer matches the server: forget it and ask for the PIN.
+      sessionStorage.removeItem("growplay-pin");
+      nativeCall("clearParentPin");
+      $("#parent-msg").textContent = "Saved PIN is out of date. Enter the PIN again.";
+    }
+  };
+
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    // Service workers need HTTPS or localhost.
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  async function init() {
+    bindEvents();
+    if (!NATIVE) registerServiceWorker();
+    if (NATIVE) $("#manage-youtube").classList.add("hidden");
+    try {
+      const dev = await api(deviceApiPath());
+      state.lang = dev.target_lang || "en";
+    } catch (_) { /* keep defaults */ }
+    loadYouTubeAPI();
+    try {
+      await loadThemes();
+      await loadFeed();
+    } catch (_) {
+      showNotice("#feed-notice", "Lessons could not be loaded. Check your connection and try again.");
+    }
+    checkScreenTime();
+    setInterval(tickScreenTime, 60000);
+    const shared = params.get("open_video");
+    if (shared && /^[A-Za-z0-9_-]{11}$/.test(shared)) openSharedLink(shared);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
