@@ -190,6 +190,18 @@
       </form>
     </section>
 
+    <!-- Child interest survey -->
+    <section class="card" id="sec-interests">
+      <h2>Child interest survey</h2>
+      <p class="muted">Select the topics your child is interested in. These choices control which lessons appear for this device.</p>
+      <div class="checks" id="interest-list"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn small" id="interest-all" type="button">Select all</button>
+        <button class="btn small" id="interest-clear" type="button">Clear all</button>
+        <button class="btn primary small" id="interest-save" type="button">Save interests</button>
+      </div>
+    </section>
+
     <!-- Themes and tags -->
     <section class="card" id="sec-themes">
       <h2>Themes and tags</h2>
@@ -394,6 +406,7 @@
   function renderAll() {
     renderToday();
     renderSettings(data.device.theme_ids);
+    renderInterests(data.device.theme_ids);
     renderThemes();
     renderLessons();
     renderHistory();
@@ -435,6 +448,18 @@
       "daily_shorts_limit", "bedtime_start", "bedtime_end"]) {
       const input = form.elements[key === "label" ? "label" : key];
       input.value = d[key === "label" ? "label" : key] ?? "";
+    }
+
+    function renderInterests(selectedIds) {
+      const selected = new Set(selectedIds);
+      $("#interest-list").replaceChildren(...data.themes.map((t) =>
+        el("label", {},
+          el("input", {
+            type: "checkbox",
+            value: t.id,
+            ...(selected.has(t.id) ? { checked: true } : {}),
+          }),
+          el("span", { text: t.name }))));
     }
     const selected = new Set(selectedIds);
     $("#set-themes").replaceChildren(...data.themes.map((t) => el("label", {},
@@ -598,6 +623,22 @@
         await loadDevices();   // the device list shows names, so refresh it too
         await load();
       }, "Device settings saved.");
+    });
+
+    $("#interest-all").addEventListener("click", () =>
+      $$("#interest-list input").forEach((input) => { input.checked = true; }));
+    $("#interest-clear").addEventListener("click", () =>
+      $$("#interest-list input").forEach((input) => { input.checked = false; }));
+    $("#interest-save").addEventListener("click", () => {
+      const theme_ids = $$("#interest-list input:checked").map((input) => input.value);
+      run(async () => {
+        await api(`/api/devices/${enc(device)}/interests`, {
+          method: "PUT",
+          parent: true,
+          body: { theme_ids },
+        });
+        await load();
+      }, "Child interests saved.");
     });
 
     $("#theme-add").addEventListener("submit", (e) => {

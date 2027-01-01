@@ -37,14 +37,13 @@ SKILL_PATH = BASE_DIR / "skills" / "growplay-curator" / "SKILL.md"
 DB_PATH = Path(os.environ.get("GROWPLAY_DB", str(BASE_DIR / "growplay.db")))
 PARENT_PIN = os.environ.get("PARENT_PIN", "")
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")
-CLAUDE_MODEL = os.environ.get("GROWPLAY_CLAUDE_MODEL", "claude-sonnet-4-5")
+CLAUDE_MODEL = os.environ.get("GROWPLAY_CLAUDE_MODEL", "claude-haiku-5-5")
 APK_VERSION_CODE = int(os.environ.get("APK_VERSION_CODE", "2"))
 APK_VERSION_NAME = os.environ.get("APK_VERSION_NAME", "1.1")
 APK_URL = os.environ.get("APK_URL", "")
 
 DEFAULT_TZ = "Asia/Kolkata"
 DEFAULT_LANG = "en"
-DEFAULT_THEME_IDS = ["growth-mindset"]
 SEARCH_DAILY_CAP = 10          # live search.list calls per device per day
 LOCAL_SEARCH_MIN = 4           # serve from cache when this many local matches exist
 COMMENT_TTL = timedelta(days=7)
@@ -68,6 +67,89 @@ DEFAULT_RUBRIC = (
     "Embracing challenges, learning from mistakes, effort praise, or curiosity. "
     "Prefer non-monetized educational, museum, library, and public-school channels."
 )
+
+DEFAULT_THEMES = [
+    {
+        "id": "growth-mindset",
+        "name": "Growth Mindset",
+        "search_query": "growth mindset learning for kids",
+        "rubric": DEFAULT_RUBRIC,
+        "tags": ["Effort", "Mistakes", "Curiosity", "Grit"],
+    },
+    {
+        "id": "ai-vibe-coding",
+        "name": "AI Vibe Coding",
+        "search_query": "AI vibe coding beginner projects coding with AI for kids",
+        "rubric": "Beginner-friendly AI-assisted coding, natural-language app building, project ideas, and safe use of AI coding tools. Prefer practical tutorials, clear demonstrations, and reputable educational channels.",
+        "tags": ["AI Coding", "Projects", "Prompts", "Beginner"],
+        "min_score": 7,
+    },
+    {
+        "id": "algorithmic-trading",
+        "name": "Algorithmic Trading",
+        "search_query": "algorithmic trading beginner Python coding for kids teens",
+        "rubric": "Educational introductions to algorithmic trading, market data, backtesting, Python automation, and risk management. Exclude investment promises, live-money trading, gambling, and speculative hype.",
+        "tags": ["Python", "Backtesting", "Data", "Risk"],
+        "min_score": 7,
+    },
+    {
+        "id": "business-management",
+        "name": "Business Management",
+        "search_query": "business management basics for kids teens entrepreneurship",
+        "rubric": "Age-appropriate business management, leadership, planning, budgeting, operations, teamwork, and decision-making. Prefer practical examples and reputable educational channels.",
+        "tags": ["Leadership", "Planning", "Budgeting", "Operations"],
+        "min_score": 7,
+    },
+    {
+        "id": "ecommerce-business",
+        "name": "E-commerce Business",
+        "search_query": "ecommerce business beginner online store for kids teens",
+        "rubric": "Beginner-friendly e-commerce concepts, online stores, pricing, customers, logistics, marketing, and responsible business operations. Exclude scams, get-rich-quick claims, and live-money selling advice.",
+        "tags": ["Store", "Marketing", "Customers", "Logistics"],
+        "min_score": 7,
+    },
+    {
+        "id": "software-development",
+        "name": "Software Development",
+        "search_query": "software development beginner coding projects for kids teens",
+        "rubric": "Beginner-friendly software development, debugging, testing, version control, app design, and building real projects. Prefer clear explanations and reputable educational channels.",
+        "tags": ["Coding", "Debugging", "Testing", "Projects"],
+        "min_score": 7,
+    },
+    {
+        "id": "programming-languages",
+        "name": "Programming Languages",
+        "search_query": "programming languages beginner Python JavaScript Java C++ for kids teens",
+        "rubric": "Clear introductions to programming languages, syntax, comparisons, and beginner exercises. Prefer practical examples, reputable educational channels, and safe coding projects.",
+        "tags": ["Python", "JavaScript", "Java", "C++"],
+        "min_score": 7,
+    },
+    {
+        "id": "ai-technology",
+        "name": "AI Technology",
+        "search_query": "artificial intelligence technology beginner explained for kids teens",
+        "rubric": "Age-appropriate explanations of AI, machine learning, generative AI, responsible use, bias, privacy, and real-world applications. Prefer reputable educational channels and avoid hype.",
+        "tags": ["Machine Learning", "Generative AI", "Safety", "Applications"],
+        "min_score": 7,
+    },
+    {
+        "id": "innovation",
+        "name": "Innovation",
+        "search_query": "innovation creative invention design thinking for kids teens",
+        "rubric": "Creative invention, design thinking, prototyping, problem solving, and real-world innovation. Prefer hands-on projects, clear demonstrations, and reputable educational channels.",
+        "tags": ["Invention", "Design Thinking", "Prototype", "Problem Solving"],
+        "min_score": 7,
+    },
+    {
+        "id": "humanoid-robotics",
+        "name": "Humanoid Robotics",
+        "search_query": "humanoid robotics beginner robots AI for kids teens",
+        "rubric": "Age-appropriate humanoid robots, robot hardware, sensors, movement, AI control, safety, and hands-on robotics projects. Prefer reputable educational channels and avoid dangerous construction instructions.",
+        "tags": ["Robots", "Sensors", "Movement", "AI Control"],
+        "min_score": 7,
+    },
+]
+DEFAULT_THEME_IDS = [theme["id"] for theme in DEFAULT_THEMES]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS themes (
@@ -118,6 +200,9 @@ CREATE TABLE IF NOT EXISTS device_themes (
     device_id TEXT NOT NULL,
     theme_id TEXT NOT NULL,
     PRIMARY KEY (device_id, theme_id)
+);
+CREATE TABLE IF NOT EXISTS default_theme_migrations (
+    migration_id TEXT PRIMARY KEY
 );
 CREATE TABLE IF NOT EXISTS device_screen_usage (
     device_id TEXT NOT NULL,
@@ -206,18 +291,48 @@ def init_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with get_db() as db:
         db.executescript(SCHEMA)
-        db.execute(
-            "INSERT OR IGNORE INTO themes (id, name, search_query, rubric, tags_json, min_score, enabled) "
-            "VALUES (?, ?, ?, ?, ?, ?, 1)",
-            (
-                "growth-mindset",
-                "Growth Mindset",
-                "growth mindset learning for kids",
-                DEFAULT_RUBRIC,
-                json.dumps(["Effort", "Mistakes", "Curiosity", "Grit"]),
-                8,
-            ),
-        )
+        for theme in DEFAULT_THEMES:
+            db.execute(
+                "INSERT OR IGNORE INTO themes "
+                "(id, name, search_query, rubric, tags_json, min_score, enabled) "
+                "VALUES (?, ?, ?, ?, ?, ?, 1)",
+                (
+                    theme["id"],
+                    theme["name"],
+                    theme["search_query"],
+                    theme["rubric"],
+                    json.dumps(theme["tags"]),
+                    theme.get("min_score", 8),
+                ),
+            )
+        migration_id = "all-learning-themes-v1"
+        if db.execute(
+            "SELECT 1 FROM default_theme_migrations WHERE migration_id = ?", (migration_id,)
+        ).fetchone() is None:
+            for device in db.execute("SELECT device_id FROM devices"):
+                for theme_id in DEFAULT_THEME_IDS:
+                    db.execute(
+                        "INSERT OR IGNORE INTO device_themes (device_id, theme_id) VALUES (?, ?)",
+                        (device["device_id"], theme_id),
+                    )
+            db.execute(
+                "INSERT INTO default_theme_migrations (migration_id) VALUES (?)",
+                (migration_id,),
+            )
+        score_migration_id = "new-learning-theme-min-score-v2"
+        if db.execute(
+            "SELECT 1 FROM default_theme_migrations WHERE migration_id = ?", (score_migration_id,)
+        ).fetchone() is None:
+            for theme in DEFAULT_THEMES:
+                if theme.get("min_score", 8) != 8:
+                    db.execute(
+                        "UPDATE themes SET min_score = ? WHERE id = ?",
+                        (theme["min_score"], theme["id"]),
+                    )
+            db.execute(
+                "INSERT INTO default_theme_migrations (migration_id) VALUES (?)",
+                (score_migration_id,),
+            )
 
 
 def utc_now_iso() -> str:
@@ -312,7 +427,7 @@ def visible_video(db: sqlite3.Connection, dev: dict, video_id: str) -> Optional[
     if not theme_ids:
         return None
     row = db.execute("SELECT * FROM videos WHERE video_id = ?", (video_id,)).fetchone()
-    if row is None or row["theme_id"] not in theme_ids:
+    if row is None or row["theme_id"] not in theme_ids or row["duration_sec"] <= 180:
         return None
     if is_channel_blocked(db, row["channel_id"]):
         return None
@@ -343,6 +458,10 @@ def visible_rows(
     if shorts is not None:
         sql += " AND v.is_short = ?"
         params.append(1 if shorts else 0)
+    if shorts is False:
+        sql += " AND v.duration_sec > 180"
+    if shorts is None:
+        sql += " AND (v.is_short = 1 OR v.duration_sec > 180)"
     if tag and tag != "All":
         sql += " AND v.tag = ?"
         params.append(tag)
@@ -538,34 +657,76 @@ def _anthropic():
     return _anthropic_client
 
 
-def run_skill(mode: str, payload: dict, max_tokens: int = 1000):
+def run_skill(mode: str, payload: dict, max_tokens: int = 1000, _retry: bool = False):
     """Run one curator mode. Returns parsed JSON, or None when the output is unusable."""
     try:
         reply = _anthropic().messages.create(
             model=CLAUDE_MODEL,
             max_tokens=max_tokens,
-            system=[
-                {
-                    "type": "text",
-                    "text": skill_text(),
-                    "cache_control": {"type": "ephemeral"},
-                }
-            ],
+            thinking={"type": "disabled"},
             messages=[
                 {
                     "role": "user",
-                    "content": json.dumps({"mode": mode, **payload}, ensure_ascii=False),
+                    "content": skill_text()
+                    + "\n\nINPUT:\n"
+                    + json.dumps({"mode": mode, **payload}, ensure_ascii=False),
                 }
             ],
         )
-    except Exception:
+    except Exception as exc:
         log.exception("Claude call failed for mode %s", mode)
-        return None
+        status = getattr(exc, "status_code", None)
+        message = str(getattr(exc, "message", "") or "")
+        if status == 401 or "invalid x-api-key" in message:
+            raise HTTPException(
+                503,
+                "Claude authentication failed (401): invalid x-api-key. "
+                "Replace ANTHROPIC_API_KEY with a valid key and restart uvicorn.",
+            ) from exc
+        if status == 404 and "model:" in message:
+            raise HTTPException(
+                503,
+                f"Claude model unavailable (404): {message}",
+            ) from exc
+        raise HTTPException(503, "Claude curator unavailable") from exc
     text = "".join(getattr(block, "text", "") for block in reply.content)
+    if not text:
+        log.warning(
+            "Claude returned empty content for mode %s; stop_reason=%s; blocks=%s",
+            mode,
+            getattr(reply, "stop_reason", None),
+            [getattr(block, "type", type(block).__name__) for block in reply.content],
+        )
     try:
-        return json.loads(text)
+        cleaned = text.strip()
+        if cleaned.startswith("```"):
+            lines = cleaned.splitlines()
+            if lines and lines[0].strip().startswith("```"):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            cleaned = "\n".join(lines).strip()
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            for key in ("results", "scores", "kept", "videos"):
+                if isinstance(parsed.get(key), list):
+                    return parsed[key]
+        return parsed
     except json.JSONDecodeError:
-        log.warning("Claude returned non-JSON for mode %s", mode)
+        complete_entries = []
+        for match in re.finditer(r'\{[^{}]*"videoId"\s*:\s*"[^"]+"[^{}]*\}', cleaned):
+            try:
+                entry = json.loads(match.group(0))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(entry, dict):
+                complete_entries.append(entry)
+        if complete_entries:
+            return complete_entries
+        log.warning("Claude returned non-JSON for mode %s: %s", mode, text[:500])
+        if not _retry:
+            log.warning("Retrying Claude JSON for mode %s", mode)
+            return run_skill(mode, payload, max_tokens, _retry=True)
         return None
 
 
@@ -597,7 +758,7 @@ def score_candidates(themes: list[dict], candidates: list[dict], child_age: int)
             for c in candidates
         ],
     }
-    result = run_skill("score_videos", payload, max_tokens=1500)
+    result = run_skill("score_videos", payload, max_tokens=4000)
     if not isinstance(result, list):
         return {}
     cand_by_id = {c["video_id"]: c for c in candidates}
@@ -972,6 +1133,10 @@ class TuneIn(BaseModel):
     mode: Literal["replace", "append"] = "append"
 
 
+class ThemeIdsIn(BaseModel):
+    theme_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
 class TodayIn(BaseModel):
     """Parent adjustments for today only. Minutes and Shorts are added to the day's limits."""
     add_minutes: int = Field(default=0, ge=0, le=240)
@@ -1067,6 +1232,24 @@ def put_device(device_id: str, body: DeviceIn) -> dict:
 
 
 # --- Themes ----------------------------------------------------------------
+
+@app.put("/api/devices/{device_id}/interests", dependencies=[ParentAuth])
+def put_interests(device_id: str, body: ThemeIdsIn) -> dict:
+    check_device(device_id)
+    with get_db() as db:
+        known = {r["id"] for r in db.execute("SELECT id FROM themes")}
+        unknown = [t for t in body.theme_ids if t not in known]
+        if unknown:
+            raise HTTPException(400, f"Unknown theme ids: {', '.join(unknown)}")
+        db.execute("DELETE FROM device_themes WHERE device_id = ?", (device_id,))
+        for theme_id in dict.fromkeys(body.theme_ids):
+            db.execute(
+                "INSERT INTO device_themes (device_id, theme_id) VALUES (?, ?)",
+                (device_id, theme_id),
+            )
+        dev = load_device(db, device_id)
+    return dev
+
 
 @app.get("/api/themes")
 def list_themes(device: Optional[str] = Query(default=None), enabled_only: bool = False) -> dict:
@@ -1196,7 +1379,7 @@ def check_video(device: str = Query(...), video_id: str = Query(...)) -> dict:
             return {"allowed": False, "video": None, "message": CHECK_REJECT_MESSAGE}
         themes = device_themes(db, dev)
 
-    metas = [m for m in fetch_video_meta([video_id]) if m["embeddable"]]
+    metas = [m for m in fetch_video_meta([video_id]) if m["embeddable"] and m["duration_sec"] > 180]
     if not metas:
         return {"allowed": False, "video": None, "message": CHECK_REJECT_MESSAGE}
     meta = metas[0]
@@ -1245,7 +1428,7 @@ def search(device: str = Query(...), q: str = Query(...)) -> dict:
     scoring_themes = [t for t in themes if t["id"] == gated_theme] or themes
 
     with get_db() as db:
-        local = visible_rows(db, dev, shorts=None, query=safe_query, limit=12)
+        local = visible_rows(db, dev, shorts=False, query=safe_query, limit=12)
         if len(local) >= LOCAL_SEARCH_MIN:
             return {
                 "allowed": True,
@@ -1269,7 +1452,7 @@ def search(device: str = Query(...), q: str = Query(...)) -> dict:
         )
 
     ids = yt_search_ids(safe_query, 12)
-    metas = [m for m in fetch_video_meta(ids) if m["embeddable"]]
+    metas = [m for m in fetch_video_meta(ids) if m["embeddable"] and m["duration_sec"] > 180]
     with get_db() as db:
         metas = [m for m in metas if not is_channel_blocked(db, m["channel_id"])]
     scored = score_candidates(scoring_themes, metas, dev["child_age"])
@@ -1291,7 +1474,7 @@ def curation_key(theme: dict, query: str, child_age: int) -> str:
     rubric_sig = hashlib.sha256(
         json.dumps([theme["rubric"], theme["tags"], theme["min_score"]], ensure_ascii=False).encode("utf-8")
     ).hexdigest()[:16]
-    return f"{theme['id']}|{child_age}|{query.strip().lower()}|{rubric_sig}"
+    return f"v2|{theme['id']}|{child_age}|{query.strip().lower()}|{rubric_sig}"
 
 
 def curate_theme(theme: dict, query: str, child_age: int) -> tuple[list[dict], bool]:
@@ -1308,10 +1491,15 @@ def curate_theme(theme: dict, query: str, child_age: int) -> tuple[list[dict], b
     if row and datetime.now(timezone.utc) - datetime.fromisoformat(row["created_at"]) < CURATION_TTL:
         entries = json.loads(row["payload_json"])
         with get_db() as db:
-            return [e for e in entries if not is_channel_blocked(db, e["meta"]["channel_id"])], True
+            return [
+                e
+                for e in entries
+                if e["meta"]["duration_sec"] > 180
+                and not is_channel_blocked(db, e["meta"]["channel_id"])
+            ], True
 
-    ids = yt_search_ids(query, 12)
-    metas = [mm for mm in fetch_video_meta(ids) if mm["embeddable"]]
+    ids = yt_search_ids(query, 50)
+    metas = [mm for mm in fetch_video_meta(ids) if mm["embeddable"] and mm["duration_sec"] > 180]
     with get_db() as db:
         metas = [mm for mm in metas if not is_channel_blocked(db, mm["channel_id"])]
     scored = score_candidates([theme], metas, child_age)
