@@ -55,7 +55,7 @@ jobs:
           import re
 
           host = __import__("os").environ["SERVER_HOST_VALUE"]
-          host = host.removeprefix("https://").removeprefix("http://").rstrip("/")
+          host = host.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
           if not host:
               raise SystemExit("SERVER_HOST must not be empty")
           path = pathlib.Path("growplay-android/app/build.gradle")
