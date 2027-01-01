@@ -474,6 +474,7 @@ nav.bottom button:hover { color: var(--text); }
     queue: [],              // ordered video ids for auto-advance
     approved: [],           // all approved cards for this device
     upNext: [],             // approved cards excluding current
+    nextIndex: 0,           // sequential cursor through approved cards
     current: null,          // card currently loaded
     autoAdvance: localStorage.getItem("growplay-auto-advance") !== "false",
     advanceTriggered: false,
@@ -684,9 +685,24 @@ nav.bottom button:hover { color: var(--text); }
 
   function playNext(force = false) {
     if (!force && !state.autoAdvance) return;
-    const next = state.upNext[0];
-    if (next) playVideo(next.video_id, next, true);
-    else toast("No other approved lesson is available.");
+    if (!state.approved.length) {
+      toast("No other approved lesson is available.");
+      return;
+    }
+    const currentId = state.current && state.current.video_id;
+    let attempts = 0;
+    let next = state.approved[state.nextIndex];
+    while (next && next.video_id === currentId && attempts < state.approved.length) {
+      state.nextIndex = (state.nextIndex + 1) % state.approved.length;
+      next = state.approved[state.nextIndex];
+      attempts += 1;
+    }
+    if (!next || next.video_id === currentId) {
+      toast("No other approved lesson is available.");
+      return;
+    }
+    state.nextIndex = (state.nextIndex + 1) % state.approved.length;
+    playVideo(next.video_id, next, true);
   }
 
   function closePlayer() {
@@ -888,6 +904,10 @@ nav.bottom button:hover { color: var(--text); }
     const currentId = state.current && state.current.video_id;
     state.upNext = state.approved.filter((card) => card.video_id !== currentId);
     state.queue = state.upNext.map((card) => card.video_id);
+    const currentIndex = state.approved.findIndex((card) => card.video_id === currentId);
+    state.nextIndex = currentIndex >= 0
+      ? (currentIndex + 1) % state.approved.length
+      : 0;
     renderUpNext();
   }
 
